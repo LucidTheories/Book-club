@@ -7,6 +7,18 @@ import { SUPABASE_KEY, SUPABASE_URL } from "@/lib/supabase/env";
 const PUBLIC_PATHS = ["/login", "/auth"];
 
 export async function proxy(request: NextRequest) {
+  // If Supabase sends a sign-in link to a page other than /auth/confirm (this
+  // happens when the link uses the "Site URL" fallback), finish signing in there.
+  const code = request.nextUrl.searchParams.get("code");
+  if (code && !request.nextUrl.pathname.startsWith("/auth/")) {
+    const url = request.nextUrl.clone();
+    url.searchParams.delete("code");
+    const next = url.pathname + url.search;
+    url.pathname = "/auth/confirm";
+    url.search = `?code=${encodeURIComponent(code)}&next=${encodeURIComponent(next)}`;
+    return NextResponse.redirect(url);
+  }
+
   let response = NextResponse.next({ request });
   if (!SUPABASE_URL || !SUPABASE_KEY) return response;
 

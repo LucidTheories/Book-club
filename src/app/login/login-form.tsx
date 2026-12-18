@@ -26,7 +26,7 @@ export function LoginForm({ searchParams }: { searchParams: Promise<Record<strin
       setStatus("idle");
       setError(
         error.status === 429
-          ? "Too many sign-in emails were sent recently. Please wait up to an hour, then try again (and use the newest email you already received, if any)."
+          ? "OMG, so many people have tried to sign in lately! Our cups runneth over, but your sign-in spout runneth dry. ☕ Please try again in an hour. I should have pleaded for more sign-in links to hand out by then."
           : error.message,
       );
       return;

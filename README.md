@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 📚 Book Club
 
-## Getting Started
+A cozy, mobile-first website for running shared book clubs.
 
-First, run the development server:
+- Sign in with an email link (no passwords)
+- Find a book by title or ISBN (free Open Library API), including chapters when known
+- Create a club: the reading is split evenly and meeting dates are picked for you
+- Invite friends with a link or a 6-character code
+- Tick off each meeting's reading and see who's caught up
+- A short discussion under each meeting
+- "Copy schedule" for group chats
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Built with **Next.js** (website), **Supabase** (sign-in + database + row-level security) and **Vercel** (hosting).
+
+## Settings (environment variables)
+
+Copy `.env.example` to `.env.local` and fill in two values from
+Supabase → **Project Settings → API**:
+
+```
+NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Both are public by design: what each person can see or change is enforced inside
+the database by row-level security. The secret "service role" key is never used.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Database
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Run `supabase/migrations/0001_init.sql` once in Supabase → **SQL Editor**.
 
-## Learn More
+## Commands
 
-To learn more about Next.js, take a look at the following resources:
+| Command | What it does |
+|---|---|
+| `npm run dev` | Run the site on your computer at http://localhost:3000 |
+| `npm test` | Test the schedule maths and the Open Library parsing |
+| `npm run test:rls` | Test the security rules in a throwaway local Postgres (needs Postgres installed) |
+| `npm run build` | Build for production (Vercel runs this) |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Where things live
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/lib/schedule.ts`: splitting the reading and picking dates
+- `src/lib/openlibrary.ts`: book search
+- `supabase/migrations/0001_init.sql`: tables and security rules
+- `src/app/`: the pages (`page.tsx` = My clubs, `clubs/new`, `clubs/[id]`, `join/[code]`, `login`)

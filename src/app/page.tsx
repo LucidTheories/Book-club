@@ -1,69 +1,114 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Suspense } from "react";
+import { requireUser } from "@/lib/supabase/server";
+import { formatDate, todayLocal } from "@/lib/schedule";
+import { BookCover, Card, LinkButton, Skeleton } from "@/components/ui";
+import { JoinForm } from "./_home/join-form";
+import { NameEditor } from "./_home/name-editor";
 
-export default function Home() {
+export default function HomePage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <Suspense fallback={<Skeleton />}>
+      <MyClubs />
+    </Suspense>
+  );
+}
+
+async function MyClubs() {
+  const { supabase, userId } = await requireUser("/");
+  const today = todayLocal();
+
+  const [{ data: profile }, { data: memberships }] = await Promise.all([
+    supabase.from("profiles").select("display_name").eq("id", userId).maybeSingle(),
+    supabase.from("club_members").select("club_id, role").eq("user_id", userId),
+  ]);
+  const clubIds = (memberships ?? []).map((m) => m.club_id as string);
+
+  const [{ data: clubs }, { data: meetings }, { data: ticks }] = await Promise.all([
+    supabase.from("clubs").select("id, name, book_title, book_author, cover_url, created_at").in("id", clubIds).order("created_at", { ascending: false }),
+    supabase.from("meetings").select("id, club_id, number, meet_date, reading, is_done").in("club_id", clubIds).order("number"),
+    supabase.from("progress").select("meeting_id").eq("user_id", userId),
+  ]);
+  const ticked = new Set((ticks ?? []).map((t) => t.meeting_id as string));
+
+  return (
+    <div className="space-y-6">
+      <header className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm text-ink-soft">Welcome back,</p>
+          <NameEditor initialName={profile?.display_name ?? "Reader"} />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+        <form action="/auth/signout" method="post">
+          <button className="min-h-11 rounded-full px-3 text-sm font-bold text-ink-soft hover:bg-lavender-soft">Sign out</button>
+        </form>
+      </header>
+
+      <section>
+        <h1 className="mb-3 text-3xl font-semibold">My clubs</h1>
+        {(clubs ?? []).length === 0 ? (
+          <Card className="bg-lavender-soft text-center">
+            <div aria-hidden className="mb-2 text-4xl">🌷</div>
+            <p className="font-bold">No clubs yet</p>
+            <p className="mt-1 text-sm text-ink-soft">Start one for your friends, or join with a code someone shared.</p>
+          </Card>
+        ) : (
+          <ul className="space-y-4">
+            {(clubs ?? []).map((club) => {
+              const list = (meetings ?? []).filter((m) => m.club_id === club.id);
+              const next = list.find((m) => !m.is_done && m.meet_date >= today) ?? list.find((m) => !m.is_done);
+              const read = list.filter((m) => ticked.has(m.id)).length;
+              const role = memberships?.find((m) => m.club_id === club.id)?.role;
+              return (
+                <li key={club.id}>
+                  <Link href={`/clubs/${club.id}`} className="block rounded-3xl bg-white p-4 shadow-soft transition active:scale-[0.99]">
+                    <div className="flex gap-4">
+                      <BookCover src={club.cover_url} title={club.book_title} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <h2 className="truncate text-xl font-semibold">{club.name}</h2>
+                          {role === "host" && (
+                            <span className="shrink-0 rounded-full bg-peach px-2 py-0.5 text-xs font-bold">Host</span>
+                          )}
+                        </div>
+                        <p className="truncate text-sm text-ink-soft">
+                          {club.book_title}
+                          {club.book_author ? ` · ${club.book_author}` : ""}
+                        </p>
+                        <p className="mt-2 text-sm">
+                          {next ? (
+                            <>
+                              <span className="font-bold">Next:</span> {formatDate(next.meet_date)} · {next.reading}
+                            </>
+                          ) : (
+                            <span className="font-bold text-[#1f5a3d]">All meetings done 🎉</span>
+                          )}
+                        </p>
+                        <div className="mt-2 flex items-center gap-2">
+                          <div className="h-2 flex-1 overflow-hidden rounded-full bg-lavender">
+                            <div className="h-full rounded-full bg-plum" style={{ width: `${list.length ? (read / list.length) * 100 : 0}%` }} />
+                          </div>
+                          <span className="text-xs font-bold text-ink-soft">
+                            {read}/{list.length} read
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <LinkButton href="/clubs/new" className="w-full">
+        ＋ Create a club
+      </LinkButton>
+
+      <Card>
+        <h2 className="mb-2 text-lg font-semibold">Got a code?</h2>
+        <JoinForm />
+      </Card>
     </div>
   );
 }

@@ -1,0 +1,188 @@
+-- Row-level security tests. Run with: npm run test:rls
+-- Three pretend people: Hana the host, Milo the member, Sam the stranger.
+\set ON_ERROR_STOP on
+\set QUIET on
+set client_min_messages = notice;
+
+-- ---------- test helpers ----------
+create schema t;
+grant usage on schema t to anon, authenticated;
+
+create function t.ok(cond boolean, msg text) returns void language plpgsql as $$
+begin
+  if cond is distinct from true then raise exception 'FAIL - %', msg; end if;
+  raise notice 'ok - %', msg;
+end $$;
+
+-- Runs a statement and passes only if it is refused with an error.
+create function t.refused(stmt text, msg text) returns void language plpgsql as $$
+begin
+  begin
+    execute stmt;
+  exception when others then
+    raise notice 'ok - % (refused: %)', msg, sqlerrm;
+    return;
+  end;
+  raise exception 'FAIL - % (it was allowed)', msg;
+end $$;
+
+-- Runs a statement and returns how many rows it changed (RLS hides rows -> 0).
+create function t.changed(stmt text) returns int language plpgsql as $$
+declare n int;
+begin
+  execute stmt;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+grant execute on all functions in schema t to anon, authenticated;
+
+-- ---------- people ----------
+insert into auth.users (id, email) values
+  ('11111111-1111-1111-1111-111111111111', 'hana@example.com'),
+  ('22222222-2222-2222-2222-222222222222', 'milo@example.com'),
+  ('33333333-3333-3333-3333-333333333333', 'sam@example.com');
+
+select t.ok((select count(*) from public.profiles) = 3, 'a profile is created for each new user');
+select t.ok((select display_name from public.profiles where id = '11111111-1111-1111-1111-111111111111') = 'hana',
+            'profile name comes from the email');
+
+-- ========== Hana creates a club ==========
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111"}', false);
+set role authenticated;
+
+select public.create_club(
+  'Cozy Readers', 'Dune', 'Frank Herbert', 'https://covers.openlibrary.org/b/id/1-M.jpg',
+  'OL893415W', 'OL2M', 604, 'chapters', 30, array['One','Two'], '2027-01-06', 4, 3,
+  '[{"number":1,"meet_date":"2027-01-06","reading":"Chapters 1–10"},
+    {"number":2,"meet_date":"2027-01-13","reading":"Chapters 11–20"},
+    {"number":3,"meet_date":"2027-01-27","reading":"Chapters 21–30"}]'::jsonb
+) as club_id \gset
+select join_code from public.clubs where id = :'club_id' \gset
+select id as m1 from public.meetings where club_id = :'club_id' and number = 1 \gset
+
+select t.ok(:'join_code' ~ '^[A-Z0-9]{6}$', 'club gets a 6-character join code');
+select t.ok((select count(*) from public.meetings where club_id = :'club_id') = 3, 'host sees the 3 meetings');
+select t.ok((select role from public.club_members where club_id = :'club_id') = 'host', 'creator is the host');
+select t.refused($$insert into public.clubs (name, host_id, join_code, book_title, split_mode, unit_total, start_date, weeks, weekday)
+                   values ('x', '11111111-1111-1111-1111-111111111111', 'AAAAAA', 'x', 'pages', 1, '2027-01-01', 1, 1)$$,
+                 'clubs cannot be inserted directly, only via create_club');
+select t.refused($$select public.create_club('x','x',null,null,null,null,null,'pages',5,'{}','2027-01-01',1,1,'[]'::jsonb)$$,
+                 'create_club needs at least one meeting');
+select t.refused($$select public.create_club('x','x',null,'https://evil.example/x.jpg',null,null,null,'pages',5,'{}','2027-01-01',1,1,
+                   '[{"number":1,"meet_date":"2027-01-01","reading":"Pages 1–5"}]'::jsonb)$$,
+                 'cover images must come from Open Library');
+reset role;
+
+-- ========== Sam, a stranger, tries to snoop ==========
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333"}', false);
+set role authenticated;
+
+select t.ok((select count(*) from public.clubs) = 0, 'stranger sees no clubs');
+select t.ok((select count(*) from public.meetings) = 0, 'stranger sees no meetings');
+select t.ok((select count(*) from public.club_members) = 0, 'stranger sees no members');
+select t.ok((select count(*) from public.profiles) = 1, 'stranger sees only their own profile');
+select t.ok(t.changed(format($$update public.meetings set is_done = true where id = %L$$, :'m1')) = 0,
+            'stranger cannot mark a meeting done');
+select t.ok(t.changed(format($$update public.clubs set name = 'hacked' where id = %L$$, :'club_id')) = 0,
+            'stranger cannot rename the club');
+select t.ok(t.changed(format($$delete from public.clubs where id = %L$$, :'club_id')) = 0,
+            'stranger cannot delete the club');
+select t.refused(format($$insert into public.progress (meeting_id) values (%L)$$, :'m1'),
+                 'stranger cannot tick a meeting');
+select t.refused(format($$insert into public.comments (meeting_id, body) values (%L, 'hi')$$, :'m1'),
+                 'stranger cannot comment');
+select t.refused(format($$insert into public.club_members (club_id, user_id) values (%L, '33333333-3333-3333-3333-333333333333')$$, :'club_id'),
+                 'stranger cannot add themselves to club_members directly');
+select t.refused($$select public.join_club('ZZZZZZ')$$, 'a wrong join code is refused');
+select t.ok((select count(*) from public.club_preview('ZZZZZZ')) = 0, 'preview with a wrong code shows nothing');
+select t.ok((select name from public.club_preview(:'join_code')) = 'Cozy Readers',
+            'preview with the right code shows the club name (for the invite page)');
+reset role;
+
+-- ========== Milo joins with the code ==========
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222"}', false);
+set role authenticated;
+
+select t.ok((select count(*) from public.clubs) = 0, 'before joining, Milo sees nothing');
+select t.ok(public.join_club(lower(' ' || :'join_code' || ' ')) = :'club_id'::uuid, 'join_club works (case and spaces ignored)');
+select t.ok(public.join_club(:'join_code') = :'club_id'::uuid, 'joining twice is harmless');
+select t.ok((select count(*) from public.clubs) = 1, 'member sees the club');
+select t.ok((select count(*) from public.meetings) = 3, 'member sees the same schedule');
+select t.ok((select count(*) from public.club_members) = 2, 'member sees who is in the club');
+select t.ok((select count(*) from public.profiles) = 2, 'member sees clubmates'' names');
+select t.ok((select role from public.club_members where user_id = '22222222-2222-2222-2222-222222222222') = 'member',
+            'joiner is a member, not a host');
+
+-- ticking
+select t.ok(t.changed(format($$insert into public.progress (meeting_id) values (%L)$$, :'m1')) = 1, 'member ticks their reading');
+select t.ok((select user_id from public.progress) = '22222222-2222-2222-2222-222222222222', 'the tick is saved as Milo');
+select t.refused(format($$insert into public.progress (meeting_id, user_id) values (%L, '11111111-1111-1111-1111-111111111111')$$, :'m1'),
+                 'member cannot tick for someone else');
+-- host-only things
+select t.ok(t.changed(format($$update public.meetings set is_done = true where id = %L$$, :'m1')) = 0,
+            'member cannot mark a meeting done');
+select t.ok(t.changed(format($$update public.meetings set meet_date = '2027-02-01' where id = %L$$, :'m1')) = 0,
+            'member cannot change a meeting date');
+select t.ok(t.changed(format($$update public.clubs set name = 'mine now' where id = %L$$, :'club_id')) = 0,
+            'member cannot rename the club');
+select t.ok(t.changed(format($$delete from public.club_members where user_id = '11111111-1111-1111-1111-111111111111'$$)) = 0,
+            'member cannot remove the host');
+select t.refused($$update public.club_members set role = 'host' where user_id = '22222222-2222-2222-2222-222222222222'$$,
+                 'member cannot promote themselves to host');
+-- comments
+select t.ok(t.changed(format($$insert into public.comments (meeting_id, body) values (%L, 'Loved chapter 3!')$$, :'m1')) = 1,
+            'member posts a comment');
+select t.refused(format($$insert into public.comments (meeting_id, body, user_id) values (%L, 'fake', '11111111-1111-1111-1111-111111111111')$$, :'m1'),
+                 'member cannot post as someone else');
+reset role;
+
+-- ========== Hana, the host ==========
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111"}', false);
+set role authenticated;
+
+select t.ok((select count(*) from public.progress) = 1, 'host sees who has ticked');
+select t.ok((select count(*) from public.comments) = 1, 'host sees the discussion');
+select t.ok(t.changed(format($$update public.meetings set meet_date = '2027-01-07', reading = 'Chapters 1–12', is_done = true where id = %L$$, :'m1')) = 1,
+            'host edits a meeting''s date and reading and marks it done');
+select t.refused(format($$update public.meetings set club_id = gen_random_uuid() where id = %L$$, :'m1'),
+                 'host cannot move a meeting to another club');
+select t.refused(format($$update public.clubs set host_id = '33333333-3333-3333-3333-333333333333' where id = %L$$, :'club_id'),
+                 'host cannot hand the club to a stranger by editing host_id');
+select t.refused(format($$update public.clubs set join_code = 'AAAAAA' where id = %L$$, :'club_id'),
+                 'join codes cannot be edited');
+select t.ok(t.changed(format($$delete from public.progress where meeting_id = %L$$, :'m1')) = 0,
+            'host cannot untick someone else''s reading');
+select t.ok(t.changed($$delete from public.comments$$) = 1, 'host can remove a comment from the discussion');
+reset role;
+
+-- ========== Sam still sees nothing, even after activity ==========
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333"}', false);
+set role authenticated;
+select t.ok((select count(*) from public.progress) = 0, 'stranger sees no ticks');
+select t.ok((select count(*) from public.comments) = 0, 'stranger sees no comments');
+reset role;
+
+-- ========== Signed-out visitors ==========
+select set_config('request.jwt.claims', '', false);
+set role anon;
+select t.refused($$select * from public.clubs$$, 'signed-out visitors cannot read clubs');
+select t.refused($$select * from public.meetings$$, 'signed-out visitors cannot read meetings');
+select t.refused(format($$select public.join_club(%L)$$, :'join_code'), 'signed-out visitors cannot join');
+select t.refused(format($$select * from public.club_preview(%L)$$, :'join_code'), 'signed-out visitors cannot preview');
+reset role;
+
+-- ========== Milo leaves ==========
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222"}', false);
+set role authenticated;
+select t.ok(t.changed($$delete from public.club_members where user_id = '22222222-2222-2222-2222-222222222222'$$) = 1,
+            'a member can leave');
+select t.ok((select count(*) from public.clubs) = 0, 'after leaving, the club is hidden again');
+reset role;
+
+-- ========== Final check of what is really stored ==========
+select t.ok((select is_done from public.meetings where id = :'m1') = true, 'stored: meeting 1 done (by host)');
+select t.ok((select name from public.clubs where id = :'club_id') = 'Cozy Readers', 'stored: club name unchanged');
+select t.ok((select host_id from public.clubs where id = :'club_id') = '11111111-1111-1111-1111-111111111111', 'stored: host unchanged');
+select t.ok((select count(*) from public.meetings where meet_date = '2027-02-01') = 0, 'stored: no date changed by a member');
+
+

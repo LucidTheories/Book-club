@@ -1,10 +1,13 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { BookDetails, BookSearchResult } from "@/lib/openlibrary";
 import { WEEKDAYS, buildSchedule, formatDate, readingEstimate, todayLocal, weekdayOf, type SplitMode } from "@/lib/schedule";
 import { createClient } from "@/lib/supabase/client";
 import { BookCover, Button, Card, Field, Notice, inputClass } from "@/components/ui";
+import { confettiBurst } from "@/components/confetti";
+import { DateField } from "@/components/date-field";
+import { NumberPicker } from "@/components/number-picker";
 
 type SplitChoice = "toc" | "chapters" | "pages";
 
@@ -45,6 +48,14 @@ export function CreateClubForm() {
     setWeekday(String(weekdayOf(today)));
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
+
+  // Confetti the first time each choice is made (not on later changes).
+  const celebrated = useRef(new Set<string>());
+  function celebrate(key: string, origin: HTMLElement | null) {
+    if (celebrated.current.has(key)) return;
+    celebrated.current.add(key);
+    confettiBurst(origin);
+  }
 
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -278,21 +289,17 @@ export function CreateClubForm() {
                 <input className={inputClass} value={name} maxLength={80} placeholder="Cozy Readers"
                   onChange={(e) => setName(e.target.value)} />
               </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Meetings">
-                  <input type="number" inputMode="numeric" min={1} max={100} className={inputClass} value={meetings}
-                    onChange={(e) => setMeetings(e.target.value)} />
-                </Field>
-                <Field label="Weeks to finish">
-                  <input type="number" inputMode="numeric" min={1} max={104} className={inputClass} value={weeks}
-                    onChange={(e) => setWeeks(e.target.value)} />
-                </Field>
+              <div className="grid grid-cols-2 items-start gap-3">
+                <NumberPicker label="Meetings" value={meetings} max={100} unit={["meeting", "meetings"]}
+                  onChange={(v, origin) => { setMeetings(v); celebrate("meetings", origin); }} />
+                <NumberPicker label="Weeks to finish" value={weeks} max={104} unit={["week", "weeks"]}
+                  onChange={(v, origin) => { setWeeks(v); celebrate("weeks", origin); }} />
               </div>
-              <Field label="Start date">
-                <input type="date" className={inputClass} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-              </Field>
+              <DateField label="Start date" value={startDate}
+                onChange={(v, origin) => { setStartDate(v); if (v) celebrate("date", origin); }} />
               <Field label="We meet on">
-                <select className={inputClass} value={weekday} onChange={(e) => setWeekday(e.target.value)}>
+                <select className={inputClass} value={weekday}
+                  onChange={(e) => { setWeekday(e.target.value); celebrate("weekday", e.target); }}>
                   {WEEKDAYS.map((d, i) => (
                     <option key={d} value={i}>{d}s</option>
                   ))}

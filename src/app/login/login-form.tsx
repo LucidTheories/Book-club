@@ -4,6 +4,7 @@ import { cooldownFromError, formatCountdown, type Cooldown } from "@/lib/cooldow
 import { createClient } from "@/lib/supabase/client";
 import { safeNext } from "@/lib/safe-next";
 import { Button, Card, Field, Notice, inputClass } from "@/components/ui";
+import { EmailSlotsBadge, useEmailSlots } from "./email-slots";
 
 const COOLDOWN_KEY = "bookclub:email-cooldown";
 const LAST_SENT_KEY = "bookclub:last-link-sent";
@@ -19,6 +20,7 @@ export function LoginForm({ searchParams }: { searchParams: Promise<Record<strin
   const [cooldown, setCooldown] = useState<Cooldown | null>(null);
   const [now, setNow] = useState(0);
   const [refilled, setRefilled] = useState(false);
+  const { slots, now: slotsNow, refresh: refreshSlots } = useEmailSlots();
 
   // Pick up a running timer after a reload.
   useEffect(() => {
@@ -63,7 +65,10 @@ export function LoginForm({ searchParams }: { searchParams: Promise<Record<strin
       if (error.status === 429) {
         const t = Date.now();
         const lastSent = Number(localStorage.getItem(LAST_SENT_KEY)) || null;
-        const next = cooldownFromError(error.message, t, lastSent);
+        let next = cooldownFromError(error.message, t, lastSent);
+        // The live counter knows when the next slot frees up: a better estimate.
+        if (!next.exact && slots?.nextFreeAt && slots.nextFreeAt > t) next = { until: slots.nextFreeAt, exact: false };
+        refreshSlots();
         localStorage.setItem(COOLDOWN_KEY, JSON.stringify(next));
         setCooldown(next);
         setNow(t);
@@ -71,6 +76,7 @@ export function LoginForm({ searchParams }: { searchParams: Promise<Record<strin
       return;
     }
     localStorage.setItem(LAST_SENT_KEY, String(Date.now()));
+    refreshSlots();
     setStatus("sent");
   }
 
@@ -111,6 +117,7 @@ export function LoginForm({ searchParams }: { searchParams: Promise<Record<strin
             onChange={(e) => setEmail(e.target.value)}
           />
         </Field>
+        {slots && !cooldown && <EmailSlotsBadge slots={slots} now={slotsNow} />}
         {error && <Notice tone="error">{error}</Notice>}
         {cooldown && (
           <Notice tone="warn">

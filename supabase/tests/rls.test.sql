@@ -186,3 +186,18 @@ select t.ok((select host_id from public.clubs where id = :'club_id') = '11111111
 select t.ok((select count(*) from public.meetings where meet_date = '2027-02-01') = 0, 'stored: no date changed by a member');
 
 
+
+-- ========== "Sign-in links left this hour" counter ==========
+insert into auth.audit_log_entries (payload, created_at) values
+  ('{"action":"user_recovery_requested","actor_username":"hana@example.com"}', now() - interval '50 minutes'),
+  ('{"action":"user_confirmation_requested","actor_username":"new@example.com"}', now() - interval '10 minutes'),
+  ('{"action":"user_recovery_requested"}', now() - interval '2 hours'),   -- too old: doesn't count
+  ('{"action":"login"}', now() - interval '5 minutes');                    -- not an email: doesn't count
+select set_config('request.jwt.claims', '', false);
+set role anon;
+select t.ok((select used from public.email_slots()) = 2, 'counter sees the 2 sign-in emails from the last hour');
+select t.ok((select slot_limit from public.email_slots()) = 2, 'counter knows the hourly limit');
+select t.ok((select next_free_at from public.email_slots()) between now() + interval '9 minutes' and now() + interval '11 minutes',
+            'next slot frees when the 50-minute-old email turns an hour old');
+select t.refused($$select * from auth.audit_log_entries$$, 'signed-out visitors cannot read the email log itself');
+reset role;

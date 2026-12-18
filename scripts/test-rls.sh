@@ -28,6 +28,6 @@ as_pg pg_ctl -D "$DATA" -o "-p $PORT -k /tmp -c listen_addresses=''" -w start >/
 
 PSQL=(psql -h /tmp -p "$PORT" -U postgres -d postgres -v ON_ERROR_STOP=1 -q)
 "${PSQL[@]}" -f "$ROOT/supabase/tests/supabase-stub.sql"
-"${PSQL[@]}" -f "$ROOT/supabase/migrations/0001_init.sql"
+for f in "$ROOT"/supabase/migrations/*.sql; do "${PSQL[@]}" -f "$f"; done
 "${PSQL[@]}" -f "$ROOT/supabase/tests/rls.test.sql" 2>&1 >/dev/null | sed 's/^psql:[^:]*:[0-9]*: //; s/^NOTICE:  //'
 echo "All RLS tests passed."

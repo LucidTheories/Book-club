@@ -11,8 +11,12 @@ const LAST_SENT_KEY = "bookclub:last-link-sent";
 
 export function LoginForm({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = use(searchParams);
-  const next = safeNext(typeof params.next === "string" ? params.next : null);
-  const linkError = params.error === "link";
+  const rawNext = safeNext(typeof params.next === "string" ? params.next : null);
+  // When Supabase rejects an email link it adds "error_code=otp_expired" (or similar)
+  // to the address. Show our friendly note, and don't carry the error along.
+  const supabaseLinkError = /[?&#]error(_code)?=/.test(rawNext);
+  const next = supabaseLinkError ? "/" : rawNext;
+  const linkError = params.error === "link" || supabaseLinkError;
 
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");

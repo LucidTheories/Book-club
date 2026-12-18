@@ -4,7 +4,10 @@ import {
   buildSchedule,
   formatDate,
   isCaughtUp,
+  pagesForChapters,
   pickDates,
+  readingEstimate,
+  readingTime,
   scheduleText,
   splitEvenly,
 } from "./schedule";
@@ -83,13 +86,34 @@ describe("buildSchedule", () => {
     expect(r.ok && r.meetings.map((m) => m.reading)).toEqual(["Pages 1–101", "Pages 102–201", "Pages 202–301"]);
   });
 
-  it("adds chapter titles when we know them", () => {
+  it("never puts chapter titles in the schedule (no spoilers)", () => {
     const r = buildSchedule({
       startDate: "2027-01-06", weeks: 2, weekday: 3, meetings: 2, mode: "chapters", total: 3,
-      chapterNames: ["Arrival", "The Storm", "Home"],
     });
-    expect(r.ok && r.meetings.map((m) => m.detail)).toEqual(["Arrival → The Storm", "Home"]);
-    expect(r.ok && r.meetings[1].reading).toBe("Chapter 3");
+    expect(r.ok && r.meetings.map((m) => m.reading)).toEqual(["Chapters 1–2", "Chapter 3"]);
+    expect(r.ok && Object.keys(r.meetings[0])).not.toContain("detail");
+  });
+
+  it("uses chapter start pages when known", () => {
+    const r = buildSchedule({
+      startDate: "2027-01-06", weeks: 2, weekday: 3, meetings: 2, mode: "chapters", total: 3,
+      totalPages: 60, chapterStartPages: [1, 18, 40],
+    });
+    expect(r.ok && r.meetings.map((m) => m.pages)).toEqual([39, 21]);
+  });
+
+  it("estimates pages per meeting from the page count otherwise", () => {
+    const r = buildSchedule({
+      startDate: "2027-01-06", weeks: 3, weekday: 3, meetings: 3, mode: "chapters", total: 31, totalPages: 310,
+    });
+    expect(r.ok && r.meetings.map((m) => m.pages)).toEqual([110, 100, 100]);
+  });
+
+  it("knows exact pages when splitting by pages, and nothing when there's no page count", () => {
+    const byPages = buildSchedule({ startDate: "2027-01-06", weeks: 2, weekday: 3, meetings: 2, mode: "pages", total: 101 });
+    expect(byPages.ok && byPages.meetings.map((m) => m.pages)).toEqual([51, 50]);
+    const unknown = buildSchedule({ startDate: "2027-01-06", weeks: 2, weekday: 3, meetings: 2, mode: "chapters", total: 10 });
+    expect(unknown.ok && unknown.meetings.map((m) => m.pages)).toEqual([null, null]);
   });
 
   it("rejects more meetings than chapters", () => {
@@ -125,7 +149,7 @@ describe("scheduleText", () => {
     const text = scheduleText(
       { name: "Cozy Readers", book_title: "Dune", book_author: "Frank Herbert" },
       [
-        { number: 2, meet_date: "2027-01-20", reading: "Chapters 8–15" },
+        { number: 2, meet_date: "2027-01-20", reading: "Chapters 8–15", pages: 46 },
         { number: 1, meet_date: "2027-01-06", reading: "Chapters 1–7", is_done: true },
       ],
       "https://example.com/join/ABC123",
@@ -135,10 +159,28 @@ describe("scheduleText", () => {
         "📚 Cozy Readers: Dune by Frank Herbert",
         "",
         "Meeting 1, Wed Jan 6: Chapters 1–7 ✅",
-        "Meeting 2, Wed Jan 20: Chapters 8–15",
+        "Meeting 2, Wed Jan 20: Chapters 8–15 (~46 pages, ~1 h 10 min)",
         "",
         "Join us: https://example.com/join/ABC123",
       ].join("\n"),
     );
+  });
+});
+
+describe("reading time", () => {
+  it("estimates at 40 pages an hour, rounded to 5 minutes", () => {
+    expect(readingTime(10)).toBe("15 min");
+    expect(readingTime(1)).toBe("5 min");
+    expect(readingTime(46)).toBe("1 h 10 min");
+    expect(readingTime(80)).toBe("2 h");
+  });
+  it("describes a meeting's reading", () => {
+    expect(readingEstimate(46)).toBe("about 46 pages · about 1 h 10 min");
+    expect(readingEstimate(101, true)).toBe("101 pages · about 2 h 30 min");
+    expect(readingEstimate(null)).toBeNull();
+  });
+  it("adds up to the whole book when estimating", () => {
+    const parts = [pagesForChapters(1, 11, 31, 333), pagesForChapters(12, 21, 31, 333), pagesForChapters(22, 31, 31, 333)];
+    expect(parts.reduce((a, b) => a! + b!, 0)).toBe(333);
   });
 });

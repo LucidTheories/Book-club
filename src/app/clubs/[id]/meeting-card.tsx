@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { formatDate, isValidIsoDate } from "@/lib/schedule";
+import { formatDate, isValidIsoDate, readingEstimate } from "@/lib/schedule";
 import type { Meeting } from "@/lib/types";
 import { Avatar, Button, Field, Notice, inputClass } from "@/components/ui";
 import type { MemberInfo } from "./data";
@@ -17,6 +17,7 @@ export function MeetingCard({
   readers,
   memberCount,
   commentCount,
+  exactPages,
 }: {
   clubId: string;
   meeting: Meeting;
@@ -26,6 +27,7 @@ export function MeetingCard({
   readers: MemberInfo[];
   memberCount: number;
   commentCount: number;
+  exactPages: boolean; // true when the club splits by pages
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -35,6 +37,7 @@ export function MeetingCard({
   const [date, setDate] = useState(meeting.meet_date);
   const [reading, setReading] = useState(meeting.reading);
   const [detail, setDetail] = useState(meeting.detail ?? "");
+  const [pages, setPages] = useState(meeting.pages ? String(meeting.pages) : "");
   const [saving, setSaving] = useState(false);
 
   const refresh = () => startTransition(() => router.refresh());
@@ -65,10 +68,12 @@ export function MeetingCard({
     e.preventDefault();
     if (!isValidIsoDate(date)) return setError("Pick a date.");
     if (!reading.trim()) return setError("Add what to read.");
+    const pageNumber = pages.trim() ? Number(pages) : null;
+    if (pageNumber !== null && (!Number.isInteger(pageNumber) || pageNumber < 1)) return setError("Pages must be a whole number.");
     setSaving(true);
     const { error } = await createClient()
       .from("meetings")
-      .update({ meet_date: date, reading: reading.trim(), detail: detail.trim() || null })
+      .update({ meet_date: date, reading: reading.trim(), detail: detail.trim() || null, pages: pageNumber })
       .eq("id", meeting.id);
     setSaving(false);
     if (error) return setError(error.message);
@@ -91,6 +96,7 @@ export function MeetingCard({
           </p>
           <h3 className="mt-1 text-xl font-semibold">{formatDate(meeting.meet_date)}</h3>
           <p className="font-bold">{meeting.reading}</p>
+          {meeting.pages && <p className="text-sm text-ink-soft">{readingEstimate(meeting.pages, exactPages)}</p>}
           {meeting.detail && <p className="text-sm text-ink-soft">{meeting.detail}</p>}
         </div>
         <button
@@ -147,12 +153,15 @@ export function MeetingCard({
           <Field label="Reading">
             <input className={inputClass} value={reading} maxLength={200} onChange={(e) => setReading(e.target.value)} />
           </Field>
+          <Field label="Pages (optional)" hint="Used for the reading-time estimate.">
+            <input type="number" inputMode="numeric" min={1} className={inputClass} value={pages} placeholder="e.g. 45" onChange={(e) => setPages(e.target.value)} />
+          </Field>
           <Field label="Note (optional)">
-            <input className={inputClass} value={detail} maxLength={400} placeholder="e.g. chapter titles" onChange={(e) => setDetail(e.target.value)} />
+            <input className={inputClass} value={detail} maxLength={400} placeholder="e.g. bring snacks!" onChange={(e) => setDetail(e.target.value)} />
           </Field>
           <div className="flex gap-2">
             <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
-            <Button type="button" variant="ghost" onClick={() => { setEditing(false); setDate(meeting.meet_date); setReading(meeting.reading); setDetail(meeting.detail ?? ""); }}>
+            <Button type="button" variant="ghost" onClick={() => { setEditing(false); setDate(meeting.meet_date); setReading(meeting.reading); setDetail(meeting.detail ?? ""); setPages(meeting.pages ? String(meeting.pages) : ""); }}>
               Cancel
             </Button>
           </div>

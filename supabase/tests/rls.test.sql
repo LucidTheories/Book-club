@@ -187,6 +187,23 @@ select t.ok((select count(*) from public.meetings where meet_date = '2027-02-01'
 
 
 
+-- ========== Pages per meeting ==========
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111"}', false);
+set role authenticated;
+select public.create_club('Page Turners', 'Emma', null, null, null, null, 300, 'chapters', 10, '{}', '2027-01-06', 2, 3,
+  '[{"number":1,"meet_date":"2027-01-06","reading":"Chapters 1–5","pages":150},
+    {"number":2,"meet_date":"2027-01-13","reading":"Chapters 6–10"}]'::jsonb) as club2 \gset
+select t.ok((select pages from public.meetings where club_id = :'club2' and number = 1) = 150, 'create_club saves pages per meeting');
+select t.ok((select pages from public.meetings where club_id = :'club2' and number = 2) is null, 'pages can be unknown');
+select t.ok(t.changed(format($$update public.meetings set pages = 140 where club_id = %L and number = 1$$, :'club2')) = 1,
+            'host can correct a meeting''s pages');
+reset role;
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333"}', false);
+set role authenticated;
+select t.ok(t.changed(format($$update public.meetings set pages = 1 where club_id = %L$$, :'club2')) = 0,
+            'a stranger cannot change pages');
+reset role;
+
 -- ========== "Sign-in links left this hour" counter ==========
 insert into auth.audit_log_entries (payload, created_at) values
   ('{"action":"user_recovery_requested","actor_username":"hana@example.com"}', now() - interval '50 minutes'),

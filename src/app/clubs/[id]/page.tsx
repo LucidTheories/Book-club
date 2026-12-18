@@ -102,6 +102,7 @@ async function Club({ params }: { params: Promise<{ id: string }> }) {
             readers={members.filter((mem) => ticksByUser.get(mem.userId)?.has(m.id))}
             memberCount={members.length}
             commentCount={commentCounts[m.id] ?? 0}
+            exactPages={club.split_mode === "pages"}
           />
         ))}
       </section>

@@ -21,6 +21,7 @@ export type BookDetails = {
   coverUrl: string | null;
   pages: number | null;
   chapters: string[]; // empty when Open Library has no usable table of contents
+  chapterStartPages: number[] | null; // page each chapter starts on, when the list has them
 };
 
 type TocEntry = { level?: number; label?: string; title?: string; pagenum?: string } | string;
@@ -61,15 +62,22 @@ const NOT_A_CHAPTER =
  * Some books nest chapters under "Part One" etc.; we keep the level with the
  * most entries, which is nearly always the chapters.
  */
-export function parseToc(toc: TocEntry[] | undefined | null): string[] {
+export type TocChapter = { name: string; page: number | null };
+
+/**
+ * Turn Open Library's table_of_contents into a flat list of chapters (name + start
+ * page when listed). Some books nest chapters under "Part One" etc.; we keep the
+ * level with the most entries, which is nearly always the chapters.
+ */
+export function parseTocChapters(toc: TocEntry[] | undefined | null): TocChapter[] {
   if (!Array.isArray(toc)) return [];
   const entries = toc
     .map((e) => {
-      if (typeof e === "string") return { level: 0, name: e.trim() };
+      if (typeof e === "string") return { level: 0, name: e.trim(), page: null as number | null };
       const title = (e.title ?? "").trim();
       const label = (e.label ?? "").trim();
-      const name = title || label;
-      return { level: typeof e.level === "number" ? e.level : 0, name };
+      const page = /^\d+$/.test((e.pagenum ?? "").trim()) ? Number(e.pagenum) : null;
+      return { level: typeof e.level === "number" ? e.level : 0, name: title || label, page };
     })
     .filter((e) => e.name && !NOT_A_CHAPTER.test(e.name));
 
@@ -81,9 +89,26 @@ export function parseToc(toc: TocEntry[] | undefined | null): string[] {
   for (const [level, count] of counts) {
     if (count > (counts.get(bestLevel) ?? 0)) bestLevel = level;
   }
-  const chapters = entries.filter((e) => e.level === bestLevel).map((e) => e.name.slice(0, 200));
+  const chapters = entries
+    .filter((e) => e.level === bestLevel)
+    .map((e) => ({ name: e.name.slice(0, 200), page: e.page }));
   // A single entry isn't a useful chapter list.
   return chapters.length >= 2 ? chapters : [];
+}
+
+export function parseToc(toc: TocEntry[] | undefined | null): string[] {
+  return parseTocChapters(toc).map((c) => c.name);
+}
+
+/** Start pages, only if every chapter has one and they go up in order. */
+export function usableStartPages(chapters: TocChapter[], totalPages: number | null): number[] | null {
+  if (chapters.length < 2) return null;
+  const pages = chapters.map((c) => c.page);
+  if (pages.some((p) => p === null || p < 1)) return null;
+  const nums = pages as number[];
+  for (let i = 1; i < nums.length; i++) if (nums[i] <= nums[i - 1]) return null;
+  if (totalPages && nums[nums.length - 1] > totalPages) return null;
+  return nums;
 }
 
 type SearchDoc = {
@@ -120,14 +145,17 @@ export function pickBestEdition(editions: Edition[]): Edition | null {
 }
 
 export function editionToDetails(edition: Edition, fallback: Partial<BookDetails> = {}): BookDetails {
+  const toc = parseTocChapters(edition.table_of_contents);
+  const pages = edition.number_of_pages ?? fallback.pages ?? null;
   return {
     workKey: lastKeyPart(edition.works?.[0]?.key) ?? fallback.workKey ?? null,
     editionKey: lastKeyPart(edition.key),
     title: fallback.title ?? edition.title ?? "Untitled",
     author: fallback.author ?? null,
     coverUrl: coverUrl(edition.covers?.[0]) ?? fallback.coverUrl ?? null,
-    pages: edition.number_of_pages ?? fallback.pages ?? null,
-    chapters: parseToc(edition.table_of_contents),
+    pages,
+    chapters: toc.map((c) => c.name),
+    chapterStartPages: usableStartPages(toc, edition.number_of_pages ?? null),
   };
 }
 
@@ -166,7 +194,14 @@ export async function bookByIsbn(isbn: string): Promise<BookDetails | null> {
     const fromWork = await bookByWork(workKey).catch(() => null);
     if (fromWork && fromWork.chapters.length > 0) {
       author = author ?? fromWork.author;
-      details = { ...details, author, chapters: fromWork.chapters, pages: details.pages ?? fromWork.pages };
+      // Use that edition's pages too, so chapter page numbers match the page count.
+      details = {
+        ...details,
+        author,
+        chapters: fromWork.chapters,
+        chapterStartPages: fromWork.chapterStartPages,
+        pages: fromWork.pages ?? details.pages,
+      };
     }
   }
   return details;
@@ -184,7 +219,7 @@ export async function bookByWork(workKey: string): Promise<BookDetails | null> {
   const best = pickBestEdition(editions?.entries ?? []);
   const fallback = { workKey, title: work.title, author, coverUrl: coverUrl(work.covers?.[0]) };
   if (!best) {
-    return { ...fallback, title: work.title ?? "Untitled", editionKey: null, pages: null, chapters: [] };
+    return { ...fallback, title: work.title ?? "Untitled", editionKey: null, pages: null, chapters: [], chapterStartPages: null };
   }
   return editionToDetails(best, fallback);
 }

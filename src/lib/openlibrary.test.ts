@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { editionToDetails, normalizeIsbn, parseSearch, parseToc, pickBestEdition } from "./openlibrary";
+import { editionToDetails, normalizeIsbn, parseSearch, parseToc, parseTocChapters, pickBestEdition, usableStartPages } from "./openlibrary";
 
 describe("normalizeIsbn", () => {
   it("accepts ISBN-10 and ISBN-13 with dashes or spaces", () => {
@@ -104,6 +104,34 @@ describe("pickBestEdition / editionToDetails", () => {
       coverUrl: "https://covers.openlibrary.org/b/id/42-M.jpg",
       pages: 535,
       chapters: ["Book One: Dune", "Book Two: Muad'Dib", "Book Three: The Prophet"],
+      chapterStartPages: null,
     });
+  });
+});
+
+describe("chapter start pages", () => {
+  const toc = [
+    { title: "Contents", pagenum: "v" },
+    { label: "1", title: "One", pagenum: "1" },
+    { label: "2", title: "Two", pagenum: "18" },
+    { label: "3", title: "Three", pagenum: "40" },
+  ];
+  it("reads the page each chapter starts on", () => {
+    expect(parseTocChapters(toc)).toEqual([
+      { name: "One", page: 1 },
+      { name: "Two", page: 18 },
+      { name: "Three", page: 40 },
+    ]);
+    expect(usableStartPages(parseTocChapters(toc), 60)).toEqual([1, 18, 40]);
+  });
+  it("ignores page numbers that are missing, out of order or past the end", () => {
+    expect(usableStartPages([{ name: "a", page: 1 }, { name: "b", page: null }], 50)).toBeNull();
+    expect(usableStartPages([{ name: "a", page: 20 }, { name: "b", page: 5 }], 50)).toBeNull();
+    expect(usableStartPages([{ name: "a", page: 1 }, { name: "b", page: 90 }], 50)).toBeNull();
+  });
+  it("builds details with start pages", () => {
+    const d = editionToDetails({ key: "/books/OL9M", number_of_pages: 60, table_of_contents: toc });
+    expect(d.chapterStartPages).toEqual([1, 18, 40]);
+    expect(d.pages).toBe(60);
   });
 });

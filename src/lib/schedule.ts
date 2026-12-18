@@ -25,8 +25,8 @@ export type PlannedMeeting = {
   date: string; // YYYY-MM-DD
   startUnit: number; // first chapter/page (1-based)
   endUnit: number; // last chapter/page (inclusive)
-  reading: string; // e.g. "Chapters 1–15"
-  detail: string | null; // e.g. first → last chapter title, when we know them
+  reading: string; // e.g. "Chapters 1–15" (never chapter titles: they can spoil the book)
+  pages: number | null; // how many pages to read for this meeting, when we can tell
 };
 
 export type ScheduleInput = {
@@ -36,7 +36,8 @@ export type ScheduleInput = {
   meetings: number;
   mode: SplitMode;
   total: number; // number of chapters or pages
-  chapterNames?: string[]; // optional titles, one per chapter
+  totalPages?: number | null; // the book's page count (used to estimate pages per chapter)
+  chapterStartPages?: number[] | null; // page each chapter starts on, if known
 };
 
 export type ScheduleResult =
@@ -117,12 +118,45 @@ export function readingLabel(mode: SplitMode, start: number, end: number): strin
   return start === end ? `Chapter ${start}` : `Chapters ${start}–${end}`;
 }
 
-function chapterDetail(names: string[] | undefined, start: number, end: number): string | null {
-  if (!names || names.length === 0) return null;
-  const first = names[start - 1];
-  const last = names[end - 1];
-  if (!first) return null;
-  return start === end || !last ? first : `${first} → ${last}`;
+/** Typical reading pace used for time estimates. */
+export const PAGES_PER_HOUR = 40;
+
+/**
+ * Pages in chapters s..e. Uses each chapter's start page when we know them;
+ * otherwise shares the book's page count evenly across the chapters.
+ */
+export function pagesForChapters(
+  s: number,
+  e: number,
+  totalChapters: number,
+  totalPages: number | null | undefined,
+  starts?: number[] | null,
+): number | null {
+  if (starts && starts.length === totalChapters) {
+    const first = starts[s - 1];
+    const last = e < totalChapters ? starts[e] - 1 : totalPages;
+    if (last && last >= first) return last - first + 1;
+  }
+  if (!totalPages || totalPages < 1) return null;
+  // Rounding the running total keeps the meetings adding up to the whole book.
+  const upTo = (chapter: number) => Math.round((totalPages * chapter) / totalChapters);
+  return Math.max(1, upTo(e) - upTo(s - 1));
+}
+
+/** "25 min", "1 h 10 min", "2 h" at PAGES_PER_HOUR, rounded to 5 minutes. */
+export function readingTime(pages: number): string {
+  const minutes = Math.max(5, Math.round(((pages * 60) / PAGES_PER_HOUR) / 5) * 5);
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+/** "about 45 pages · about 1 h 10 min" (pages are exact when splitting by pages). */
+export function readingEstimate(pages: number | null | undefined, exactPages = false): string | null {
+  if (!pages || pages < 1) return null;
+  const p = `${exactPages ? "" : "about "}${pages} ${pages === 1 ? "page" : "pages"}`;
+  return `${p} · about ${readingTime(pages)}`;
 }
 
 export function buildSchedule(input: ScheduleInput): ScheduleResult {
@@ -163,7 +197,7 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
       startUnit: s,
       endUnit: e,
       reading: readingLabel(mode, s, e),
-      detail: mode === "chapters" ? chapterDetail(input.chapterNames, s, e) : null,
+      pages: mode === "pages" ? e - s + 1 : pagesForChapters(s, e, total, input.totalPages, input.chapterStartPages),
     })),
   };
 }
@@ -180,13 +214,14 @@ export function isCaughtUp(
 /** Plain text for pasting into a group chat. */
 export function scheduleText(
   club: { name: string; book_title: string; book_author?: string | null },
-  meetings: Array<{ number: number; meet_date: string; reading: string; is_done?: boolean }>,
+  meetings: Array<{ number: number; meet_date: string; reading: string; pages?: number | null; is_done?: boolean }>,
   joinUrl?: string,
 ): string {
   const by = club.book_author ? ` by ${club.book_author}` : "";
   const lines = [`📚 ${club.name}: ${club.book_title}${by}`, ""];
   for (const m of [...meetings].sort((a, b) => a.number - b.number)) {
-    lines.push(`Meeting ${m.number}, ${formatDate(m.meet_date)}: ${m.reading}${m.is_done ? " ✅" : ""}`);
+    const extra = m.pages ? ` (~${m.pages} pages, ~${readingTime(m.pages)})` : "";
+    lines.push(`Meeting ${m.number}, ${formatDate(m.meet_date)}: ${m.reading}${extra}${m.is_done ? " ✅" : ""}`);
   }
   if (joinUrl) lines.push("", `Join us: ${joinUrl}`);
   return lines.join("\n");

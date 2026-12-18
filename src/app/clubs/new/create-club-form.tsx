@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { BookDetails, BookSearchResult } from "@/lib/openlibrary";
-import { WEEKDAYS, buildSchedule, formatDate, todayLocal, weekdayOf, type SplitMode } from "@/lib/schedule";
+import { WEEKDAYS, buildSchedule, formatDate, readingEstimate, todayLocal, weekdayOf, type SplitMode } from "@/lib/schedule";
 import { createClient } from "@/lib/supabase/client";
 import { BookCover, Button, Card, Field, Notice, inputClass } from "@/components/ui";
 
@@ -94,7 +94,7 @@ export function CreateClubForm() {
       });
     } catch {
       // Still usable without the extra details.
-      chooseBook({ workKey: r.workKey, editionKey: null, title: r.title, author: r.author, coverUrl: r.coverUrl, pages: r.pages, chapters: [] });
+      chooseBook({ workKey: r.workKey, editionKey: null, title: r.title, author: r.author, coverUrl: r.coverUrl, pages: r.pages, chapters: [], chapterStartPages: null });
     } finally {
       setLoadingWork(null);
     }
@@ -103,12 +103,13 @@ export function CreateClubForm() {
   function startManual() {
     setManual(true);
     setResults(null);
-    chooseBook({ workKey: null, editionKey: null, title: query.trim(), author: null, coverUrl: null, pages: null, chapters: [] });
+    chooseBook({ workKey: null, editionKey: null, title: query.trim(), author: null, coverUrl: null, pages: null, chapters: [], chapterStartPages: null });
     setName("");
   }
 
   const mode: SplitMode = split === "pages" ? "pages" : "chapters";
   const total = split === "toc" ? (book?.chapters.length ?? 0) : split === "pages" ? toInt(pageCount) : toInt(chapterCount);
+  const totalPages = toInt(pageCount) > 0 ? toInt(pageCount) : null;
 
   const schedule = useMemo(() => {
     if (!book) return null;
@@ -119,9 +120,11 @@ export function CreateClubForm() {
       meetings: toInt(meetings),
       mode,
       total,
-      chapterNames: split === "toc" ? book.chapters : undefined,
+      totalPages,
+      // Chapter start pages only fit the chapter list they came from.
+      chapterStartPages: split === "toc" ? book.chapterStartPages : null,
     });
-  }, [book, startDate, weeks, weekday, meetings, mode, total, split]);
+  }, [book, startDate, weeks, weekday, meetings, mode, total, totalPages, split]);
 
   async function create() {
     if (!book || !schedule?.ok) return;
@@ -136,10 +139,10 @@ export function CreateClubForm() {
       p_cover_url: book.coverUrl,
       p_ol_work_key: book.workKey,
       p_ol_edition_key: book.editionKey,
-      p_page_count: book.pages,
+      p_page_count: totalPages,
       p_split_mode: mode,
       p_unit_total: total,
-      p_chapter_names: split === "toc" ? book.chapters : [],
+      p_chapter_names: [], // chapter titles aren't stored: they can spoil the book
       p_start_date: startDate,
       p_weeks: toInt(weeks),
       p_weekday: toInt(weekday),
@@ -147,7 +150,8 @@ export function CreateClubForm() {
         number: m.number,
         meet_date: m.date,
         reading: m.reading,
-        detail: m.detail,
+        detail: null,
+        pages: m.pages,
       })),
     });
     if (error) {
@@ -237,29 +241,33 @@ export function CreateClubForm() {
               {book.chapters.length >= 2 && (
                 <Choice checked={split === "toc"} onSelect={() => setSplit("toc")}
                   title={`The ${book.chapters.length} chapters in the book`}
-                  sub={`${book.chapters[0]} … ${book.chapters[book.chapters.length - 1]}`} />
+                  sub="Titles hidden, so no spoilers" />
               )}
               <Choice checked={split === "chapters"} onSelect={() => setSplit("chapters")}
                 title={book.chapters.length >= 2 ? "A different number of chapters" : "Number of chapters"}
                 sub={book.chapters.length >= 2 ? "If the list above looks wrong" : "We don't know this book's chapters, so tell us how many"} />
               <Choice checked={split === "pages"} onSelect={() => setSplit("pages")} title="Pages" sub="Split the page count evenly" />
             </div>
-            {split === "chapters" && (
-              <div className="mt-4">
+            <div className="mt-4 space-y-4">
+              {split === "chapters" && (
                 <Field label="How many chapters?">
                   <input type="number" inputMode="numeric" min={1} className={inputClass} value={chapterCount}
                     placeholder="e.g. 24" onChange={(e) => setChapterCount(e.target.value)} />
                 </Field>
-              </div>
-            )}
-            {split === "pages" && (
-              <div className="mt-4">
-                <Field label="How many pages?" hint={book.pages ? "From Open Library. Change it to match your copy." : undefined}>
-                  <input type="number" inputMode="numeric" min={1} className={inputClass} value={pageCount}
-                    placeholder="e.g. 320" onChange={(e) => setPageCount(e.target.value)} />
-                </Field>
-              </div>
-            )}
+              )}
+              <Field
+                label={split === "pages" ? "How many pages?" : "How many pages? (optional)"}
+                hint={
+                  split === "pages"
+                    ? book.pages ? "From Open Library. Change it to match your copy." : undefined
+                    : "Used to show pages and reading time for each meeting." +
+                      (book.pages ? " From Open Library. Change it to match your copy." : "")
+                }
+              >
+                <input type="number" inputMode="numeric" min={1} className={inputClass} value={pageCount}
+                  placeholder="e.g. 320" onChange={(e) => setPageCount(e.target.value)} />
+              </Field>
+            </div>
           </Card>
 
           {/* STEP 3 — club and dates */}
@@ -304,12 +312,14 @@ export function CreateClubForm() {
                     <p className="font-bold">
                       Meeting {m.number}, {formatDate(m.date)}: <span className="font-normal">{m.reading}</span>
                     </p>
-                    {m.detail && <p className="truncate text-sm text-ink-soft">{m.detail}</p>}
+                    {m.pages && <p className="text-sm text-ink-soft">{readingEstimate(m.pages, mode === "pages")}</p>}
                   </li>
                 ))}
               </ol>
             )}
-            <p className="mt-3 text-xs text-ink-soft">You can change any meeting&apos;s date or reading later.</p>
+            <p className="mt-3 text-xs text-ink-soft">
+              Reading times assume about 40 pages an hour. You can change any meeting&apos;s date or reading later.
+            </p>
           </Card>
 
           {createError && <Notice tone="error">{createError}</Notice>}

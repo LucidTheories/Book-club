@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { requireUser } from "@/lib/supabase/server";
-import { formatDate } from "@/lib/schedule";
+import { formatDate, readingEstimate } from "@/lib/schedule";
 import type { Comment, Meeting } from "@/lib/types";
 import { Avatar, BackLink, Card, LinkButton, Skeleton } from "@/components/ui";
 import { LocalTime } from "@/components/local-time";
@@ -23,7 +23,7 @@ async function Discussion({ params }: { params: Promise<{ id: string; number: st
   const [{ data: meeting }, { data: club }, { data: me }] = validId
     ? await Promise.all([
         supabase.from("meetings").select("*").eq("club_id", id).eq("number", n).maybeSingle<Meeting>(),
-        supabase.from("clubs").select("name, book_title").eq("id", id).maybeSingle(),
+        supabase.from("clubs").select("name, book_title, split_mode").eq("id", id).maybeSingle(),
         supabase.from("club_members").select("role").eq("club_id", id).eq("user_id", userId).maybeSingle(),
       ])
     : [{ data: null }, { data: null }, { data: null }];
@@ -57,6 +57,7 @@ async function Discussion({ params }: { params: Promise<{ id: string; number: st
           Meeting {meeting.number} · {formatDate(meeting.meet_date)}
         </p>
         <h1 className="mt-1 text-2xl font-semibold">{meeting.reading}</h1>
+        {meeting.pages && <p className="text-sm text-ink-soft">{readingEstimate(meeting.pages, club.split_mode === "pages")}</p>}
         <p className="text-sm text-ink-soft">{club.book_title}</p>
       </Card>
 

@@ -21,7 +21,8 @@ export type Meeting = {
   number: number;
   meet_date: string;
   reading: string;
-  detail: string | null;
+  detail: string | null; // the host's own note (never auto-filled with chapter titles)
+  pages: number | null;
   is_done: boolean;
 };
 

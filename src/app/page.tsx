@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { requireUser } from "@/lib/supabase/server";
-import { formatDate, todayLocal } from "@/lib/schedule";
+import { formatDate, readingTime, todayLocal } from "@/lib/schedule";
 import { BookCover, Card, LinkButton, Skeleton } from "@/components/ui";
 import { JoinForm } from "./_home/join-form";
 import { NameEditor } from "./_home/name-editor";
@@ -26,7 +26,7 @@ async function MyClubs() {
 
   const [{ data: clubs }, { data: meetings }, { data: ticks }] = await Promise.all([
     supabase.from("clubs").select("id, name, book_title, book_author, cover_url, created_at").in("id", clubIds).order("created_at", { ascending: false }),
-    supabase.from("meetings").select("id, club_id, number, meet_date, reading, is_done").in("club_id", clubIds).order("number"),
+    supabase.from("meetings").select("id, club_id, number, meet_date, reading, pages, is_done").in("club_id", clubIds).order("number"),
     supabase.from("progress").select("meeting_id").eq("user_id", userId),
   ]);
   const ticked = new Set((ticks ?? []).map((t) => t.meeting_id as string));
@@ -78,6 +78,7 @@ async function MyClubs() {
                           {next ? (
                             <>
                               <span className="font-bold">Next:</span> {formatDate(next.meet_date)} · {next.reading}
+                              {next.pages ? ` · ~${readingTime(next.pages)}` : ""}
                             </>
                           ) : (
                             <span className="font-bold text-[#1f5a3d]">All meetings done 🎉</span>

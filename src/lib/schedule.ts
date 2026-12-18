@@ -38,6 +38,7 @@ export type ScheduleInput = {
   total: number; // number of chapters or pages
   totalPages?: number | null; // the book's page count (used to estimate pages per chapter)
   chapterStartPages?: number[] | null; // page each chapter starts on, if known
+  balanceByPages?: boolean; // end each meeting at a chapter break with page counts as even as possible
 };
 
 export type ScheduleResult =
@@ -118,6 +119,53 @@ export function readingLabel(mode: SplitMode, start: number, end: number): strin
   return start === end ? `Chapter ${start}` : `Chapters ${start}–${end}`;
 }
 
+/**
+ * Pages in each chapter, from the page each chapter starts on and the book's
+ * page count. Null if the numbers don't make sense (missing, out of order…).
+ */
+export function chapterLengths(starts: number[] | null | undefined, totalPages: number | null | undefined): number[] | null {
+  if (!starts || starts.length < 1 || !totalPages) return null;
+  if (starts[0] < 1 || starts[starts.length - 1] > totalPages) return null;
+  for (let i = 1; i < starts.length; i++) if (!(starts[i] > starts[i - 1])) return null;
+  return starts.map((p, i) => (i < starts.length - 1 ? starts[i + 1] : totalPages + 1) - p);
+}
+
+/**
+ * Group chapters into `parts` meetings, each ending at a chapter break, so the
+ * page counts are as even as possible (smallest total squared difference from
+ * an equal share). Tries every grouping efficiently (dynamic programming).
+ */
+export function balancedChapterSplit(lengths: number[], parts: number): Array<[number, number]> {
+  const n = lengths.length;
+  const prefix = [0];
+  for (const len of lengths) prefix.push(prefix[prefix.length - 1] + len);
+  const target = prefix[n] / parts;
+  const cost = (i: number, j: number) => (prefix[j] - prefix[i] - target) ** 2; // chapters i+1..j
+
+  // best[k][j]: lowest cost putting the first j chapters into k meetings
+  const best = Array.from({ length: parts + 1 }, () => new Array<number>(n + 1).fill(Infinity));
+  const from = Array.from({ length: parts + 1 }, () => new Array<number>(n + 1).fill(0));
+  best[0][0] = 0;
+  for (let k = 1; k <= parts; k++) {
+    for (let j = k; j <= n - (parts - k); j++) {
+      for (let i = k - 1; i < j; i++) {
+        const c = best[k - 1][i] + cost(i, j);
+        if (c < best[k][j]) {
+          best[k][j] = c;
+          from[k][j] = i;
+        }
+      }
+    }
+  }
+  const ranges: Array<[number, number]> = [];
+  for (let k = parts, j = n; k > 0; k--) {
+    const i = from[k][j];
+    ranges.unshift([i + 1, j]);
+    j = i;
+  }
+  return ranges;
+}
+
 /** Typical reading pace used for time estimates. */
 export const PAGES_PER_HOUR = 40;
 
@@ -188,7 +236,11 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
   }
 
   const dates = pickDates(available, meetings);
-  const ranges = splitEvenly(total, meetings);
+  const lengths =
+    mode === "chapters" && input.balanceByPages ? chapterLengths(input.chapterStartPages, input.totalPages) : null;
+  const balanced = lengths !== null && lengths.length === total;
+  const ranges = balanced ? balancedChapterSplit(lengths, meetings) : splitEvenly(total, meetings);
+  const sumPages = (s: number, e: number) => lengths!.slice(s - 1, e).reduce((a, b) => a + b, 0);
   return {
     ok: true,
     meetings: ranges.map(([s, e], i) => ({
@@ -197,7 +249,12 @@ export function buildSchedule(input: ScheduleInput): ScheduleResult {
       startUnit: s,
       endUnit: e,
       reading: readingLabel(mode, s, e),
-      pages: mode === "pages" ? e - s + 1 : pagesForChapters(s, e, total, input.totalPages, input.chapterStartPages),
+      pages:
+        mode === "pages"
+          ? e - s + 1
+          : balanced
+            ? sumPages(s, e)
+            : pagesForChapters(s, e, total, input.totalPages, input.chapterStartPages),
     })),
   };
 }

@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { BookDetails, BookSearchResult } from "@/lib/openlibrary";
-import { WEEKDAYS, buildSchedule, formatDate, readingEstimate, todayLocal, weekdayOf, type SplitMode } from "@/lib/schedule";
+import { WEEKDAYS, buildSchedule, chapterLengths, formatDate, readingEstimate, todayLocal, weekdayOf, type SplitMode } from "@/lib/schedule";
 import { createClient } from "@/lib/supabase/client";
 import { BookCover, Button, Card, Field, Notice, inputClass } from "@/components/ui";
 import { confettiBurst } from "@/components/confetti";
@@ -32,6 +32,8 @@ export function CreateClubForm() {
   const [split, setSplit] = useState<SplitChoice>("chapters");
   const [chapterCount, setChapterCount] = useState("");
   const [pageCount, setPageCount] = useState("");
+  const [balance, setBalance] = useState(false); // end meetings at chapter breaks, even page counts
+  const [typedStarts, setTypedStarts] = useState<string[]>([]); // "Chapter N starts on page…"
 
   // Step 3: club and dates
   const [name, setName] = useState("");
@@ -122,6 +124,23 @@ export function CreateClubForm() {
   const total = split === "toc" ? (book?.chapters.length ?? 0) : split === "pages" ? toInt(pageCount) : toInt(chapterCount);
   const totalPages = toInt(pageCount) > 0 ? toInt(pageCount) : null;
 
+  // Where each chapter starts: from Open Library when it knows, otherwise typed in.
+  const knownStarts = split === "toc" ? (book?.chapterStartPages ?? null) : null;
+  const chapterCountForStarts = split === "pages" ? 0 : total > 0 && total <= 300 ? total : 0;
+  const typedNumbers = Array.from({ length: chapterCountForStarts }, (_, i) =>
+    i === 0 && !typedStarts[0] ? 1 : toInt(typedStarts[i] ?? ""),
+  );
+  const startsForBalance = knownStarts ?? (typedNumbers.every((n) => n > 0) ? typedNumbers : null);
+  const balanceOn = balance && split !== "pages";
+  const balanceReady = balanceOn && (chapterLengths(startsForBalance, totalPages)?.length ?? 0) === total;
+  const balanceProblem = !balanceOn || balanceReady
+    ? null
+    : !totalPages
+      ? "Add how many pages the book has above."
+      : !startsForBalance
+        ? "Fill in the page where each chapter starts."
+        : "The chapter start pages need to go up in order and stay within the book's page count.";
+
   const schedule = useMemo(() => {
     if (!book) return null;
     return buildSchedule({
@@ -133,9 +152,11 @@ export function CreateClubForm() {
       total,
       totalPages,
       // Chapter start pages only fit the chapter list they came from.
-      chapterStartPages: split === "toc" ? book.chapterStartPages : null,
+      chapterStartPages: balanceOn ? startsForBalance : split === "toc" ? book.chapterStartPages : null,
+      balanceByPages: balanceOn,
     });
-  }, [book, startDate, weeks, weekday, meetings, mode, total, totalPages, split]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- startsForBalance is derived from typedStarts
+  }, [book, startDate, weeks, weekday, meetings, mode, total, totalPages, split, balanceOn, typedStarts]);
 
   async function create() {
     if (!book || !schedule?.ok) return;
@@ -278,6 +299,74 @@ export function CreateClubForm() {
                 <input type="number" inputMode="numeric" min={1} className={inputClass} value={pageCount}
                   placeholder="e.g. 320" onChange={(e) => setPageCount(e.target.value)} />
               </Field>
+
+              {split !== "pages" && (
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={balance}
+                  onClick={(e) => {
+                    const next = !balance;
+                    setBalance(next);
+                    if (next) celebrate("balance", e.currentTarget);
+                  }}
+                  className={`flex min-h-11 w-full items-start gap-3 rounded-2xl border-2 px-4 py-3 text-left transition ${
+                    balance ? "border-plum bg-lavender-soft" : "border-lavender bg-white"
+                  }`}
+                >
+                  <span aria-hidden className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border-2 text-sm font-bold ${
+                    balance ? "border-plum bg-plum text-white" : "border-ink-soft/40 bg-white"
+                  }`}>
+                    {balance ? "✓" : ""}
+                  </span>
+                  <span>
+                    <span className="block font-bold">⚖️ Even out the pages</span>
+                    <span className="block text-sm text-ink-soft">
+                      Every meeting still ends at the end of a chapter, but page counts are as close as possible.
+                    </span>
+                  </span>
+                </button>
+              )}
+
+              {balanceOn && knownStarts && (
+                <p className="text-sm text-ink-soft">Using the chapter page numbers from Open Library.</p>
+              )}
+
+              {balanceOn && !knownStarts && chapterCountForStarts >= 2 && (
+                <div className="rounded-2xl bg-peach-soft p-3">
+                  <p className="mb-2 text-sm font-bold">Where does each chapter start?</p>
+                  <p className="mb-3 text-xs text-ink-soft">
+                    Check the contents page of your copy. Just page numbers, no titles, so no spoilers.
+                  </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {Array.from({ length: chapterCountForStarts }, (_, i) => (
+                      <label key={i} className="block">
+                        <span className="block text-xs font-bold text-ink-soft">Ch. {i + 1}</span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={1}
+                          aria-label={`Chapter ${i + 1} starts on page`}
+                          placeholder={i === 0 ? "1" : "page"}
+                          value={typedStarts[i] ?? ""}
+                          onChange={(e) =>
+                            setTypedStarts((prev) => {
+                              const next = [...prev];
+                              next[i] = e.target.value;
+                              return next;
+                            })
+                          }
+                          className={`${inputClass} px-3 text-center`}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {balanceOn && !knownStarts && total > 300 && (
+                <Notice tone="warn">That&apos;s a lot of chapters! Evening out pages works for books with up to 300.</Notice>
+              )}
             </div>
           </Card>
 
@@ -312,6 +401,11 @@ export function CreateClubForm() {
           <Card className="bg-lavender-soft">
             <h2 className="mb-3 text-xl font-semibold">Your schedule</h2>
             {schedule && !schedule.ok && <Notice tone="warn">{schedule.error}</Notice>}
+            {schedule?.ok && balanceProblem && (
+              <div className="mb-3">
+                <Notice tone="warn">To even out the pages: {balanceProblem} Until then, chapters are shared out evenly.</Notice>
+              </div>
+            )}
             {schedule?.ok && (
               <ol className="space-y-2">
                 {schedule.meetings.map((m) => (
@@ -319,7 +413,7 @@ export function CreateClubForm() {
                     <p className="font-bold">
                       Meeting {m.number}, {formatDate(m.date)}: <span className="font-normal">{m.reading}</span>
                     </p>
-                    {m.pages && <p className="text-sm text-ink-soft">{readingEstimate(m.pages, mode === "pages")}</p>}
+                    {m.pages && <p className="text-sm text-ink-soft">{readingEstimate(m.pages, mode === "pages" || balanceReady)}</p>}
                   </li>
                 ))}
               </ol>

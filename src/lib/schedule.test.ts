@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   availableDates,
+  balancedChapterSplit,
   buildSchedule,
+  chapterLengths,
   formatDate,
   isCaughtUp,
   pagesForChapters,
@@ -182,5 +184,47 @@ describe("reading time", () => {
   it("adds up to the whole book when estimating", () => {
     const parts = [pagesForChapters(1, 11, 31, 333), pagesForChapters(12, 21, 31, 333), pagesForChapters(22, 31, 31, 333)];
     expect(parts.reduce((a, b) => a! + b!, 0)).toBe(333);
+  });
+});
+
+describe("balance by pages, ending at chapter breaks", () => {
+  it("works out each chapter's length", () => {
+    expect(chapterLengths([1, 11, 61, 71], 100)).toEqual([10, 50, 10, 30]);
+    expect(chapterLengths([1, 50, 40], 100)).toBeNull(); // out of order
+    expect(chapterLengths([1, 120], 100)).toBeNull(); // past the end
+    expect(chapterLengths([1, 50], null)).toBeNull();
+  });
+
+  it("picks the grouping with the most even page counts", () => {
+    // 10, 50, 10, 10, 10, 10 pages: 60|40 beats 70|30 and 10|90
+    expect(balancedChapterSplit([10, 50, 10, 10, 10, 10], 2)).toEqual([[1, 2], [3, 6]]);
+    expect(balancedChapterSplit([20, 20, 20, 20, 20, 20], 3)).toEqual([[1, 2], [3, 4], [5, 6]]);
+    // one chapter per meeting when there are exactly as many
+    expect(balancedChapterSplit([5, 90, 5], 3)).toEqual([[1, 1], [2, 2], [3, 3]]);
+  });
+
+  it("handles a long book quickly", () => {
+    const lengths = Array.from({ length: 300 }, (_, i) => 5 + ((i * 37) % 40));
+    const ranges = balancedChapterSplit(lengths, 50);
+    expect(ranges).toHaveLength(50);
+    expect(ranges[0][0]).toBe(1);
+    expect(ranges[49][1]).toBe(300);
+    for (let i = 1; i < 50; i++) expect(ranges[i][0]).toBe(ranges[i - 1][1] + 1);
+  });
+
+  it("uses it in the schedule, with exact page counts", () => {
+    const r = buildSchedule({
+      startDate: "2027-01-06", weeks: 2, weekday: 3, meetings: 2, mode: "chapters", total: 6,
+      totalPages: 100, chapterStartPages: [1, 11, 61, 71, 81, 91], balanceByPages: true,
+    });
+    expect(r.ok && r.meetings.map((m) => `${m.reading} = ${m.pages}`)).toEqual(["Chapters 1–2 = 60", "Chapters 3–6 = 40"]);
+  });
+
+  it("falls back to an even chapter split without usable start pages", () => {
+    const r = buildSchedule({
+      startDate: "2027-01-06", weeks: 2, weekday: 3, meetings: 2, mode: "chapters", total: 6,
+      totalPages: 100, chapterStartPages: null, balanceByPages: true,
+    });
+    expect(r.ok && r.meetings.map((m) => m.reading)).toEqual(["Chapters 1–3", "Chapters 4–6"]);
   });
 });

@@ -35,7 +35,7 @@ export function NameEditor({ initialName }: { initialName: string }) {
         aria-label={`Your name is ${name}. Tap to change it.`}
       >
         <span className="truncate">{name}</span>
-        <span aria-hidden className="text-base">✏️</span>
+        <span aria-hidden className="shrink-0 text-base">✏️</span>
       </button>
     );
   }

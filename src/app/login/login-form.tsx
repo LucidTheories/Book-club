@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { safeNext } from "@/lib/safe-next";
 import { Button, Card, Field, Notice, inputClass } from "@/components/ui";
 import { EmailSlotsBadge, useEmailSlots } from "./email-slots";
+import { GuestForm } from "./guest-form";
 
 const COOLDOWN_KEY = "bookclub:email-cooldown";
 const LAST_SENT_KEY = "bookclub:last-link-sent";
@@ -101,6 +102,7 @@ export function LoginForm({ searchParams }: { searchParams: Promise<Record<strin
   }
 
   return (
+    <div className="space-y-4">
     <Card>
       <form onSubmit={onSubmit} className="space-y-4">
         {linkError && (
@@ -141,5 +143,7 @@ export function LoginForm({ searchParams }: { searchParams: Promise<Record<strin
         </Button>
       </form>
     </Card>
+    <GuestForm next={next} />
+    </div>
   );
 }

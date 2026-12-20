@@ -4,7 +4,7 @@ create role anon nologin;
 create role authenticated nologin;
 create schema auth;
 grant usage on schema auth, public to anon, authenticated;
-create table auth.users (id uuid primary key, email text);
+create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb);
 -- Same behaviour as Supabase's auth.uid(): the "sub" of the signed-in user's token.
 create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claims', true)::json ->> 'sub', '')::uuid

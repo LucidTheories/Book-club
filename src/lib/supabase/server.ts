@@ -29,5 +29,7 @@ export async function requireUser(next = "/") {
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub;
   if (!userId) redirect(`/login?next=${encodeURIComponent(next)}`);
-  return { supabase, userId };
+  // Guest accounts (no email yet) are marked "is_anonymous" by Supabase.
+  const isGuest = data?.claims?.is_anonymous === true;
+  return { supabase, userId, isGuest };
 }

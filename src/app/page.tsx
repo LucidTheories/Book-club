@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/supabase/server";
 import { formatDate, readingTime, todayLocal } from "@/lib/schedule";
 import { BookCover, Card, LinkButton, Skeleton } from "@/components/ui";
 import { JoinForm } from "./_home/join-form";
+import { GuestSignOut, SaveGuestCard } from "./_home/guest-bits";
 import { NameEditor } from "./_home/name-editor";
 
 export default function HomePage() {
@@ -15,7 +16,7 @@ export default function HomePage() {
 }
 
 async function MyClubs() {
-  const { supabase, userId } = await requireUser("/");
+  const { supabase, userId, isGuest } = await requireUser("/");
   const today = todayLocal();
 
   const [{ data: profile }, { data: memberships }] = await Promise.all([
@@ -34,14 +35,20 @@ async function MyClubs() {
   return (
     <div className="space-y-6">
       <header className="flex items-center justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-sm text-ink-soft">Welcome back,</p>
           <NameEditor initialName={profile?.display_name ?? "Reader"} />
         </div>
-        <form action="/auth/signout" method="post">
-          <button className="min-h-11 rounded-full px-3 text-sm font-bold text-ink-soft hover:bg-lavender-soft">Sign out</button>
-        </form>
+        {isGuest ? (
+          <GuestSignOut />
+        ) : (
+          <form action="/auth/signout" method="post">
+            <button className="min-h-11 rounded-full px-3 text-sm font-bold text-ink-soft hover:bg-lavender-soft">Sign out</button>
+          </form>
+        )}
       </header>
+
+      {isGuest && <SaveGuestCard />}
 
       <section>
         <h1 className="mb-3 text-3xl font-semibold">My clubs</h1>

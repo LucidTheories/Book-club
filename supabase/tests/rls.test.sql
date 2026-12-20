@@ -218,3 +218,22 @@ select t.ok((select next_free_at from public.email_slots()) between now() + inte
             'next slot frees when the 50-minute-old email turns an hour old');
 select t.refused($$select * from auth.audit_log_entries$$, 'signed-out visitors cannot read the email log itself');
 reset role;
+
+-- ========== Guest accounts ==========
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('55555555-5555-5555-5555-555555555555', null, '{"display_name":"  Bookworm Bea  "}'),
+  ('66666666-6666-6666-6666-666666666666', null, '{}');
+select t.ok((select display_name from public.profiles where id = '55555555-5555-5555-5555-555555555555') = 'Bookworm Bea',
+            'a guest gets the name they typed');
+select t.ok((select display_name from public.profiles where id = '66666666-6666-6666-6666-666666666666') = 'Reader',
+            'a guest with no name is called Reader');
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","is_anonymous":true}', false);
+set role authenticated;
+select public.create_club('Guest Club', 'Bea', null, null, null, null, 100, 'pages', 100, '{}', '2027-01-06', 1, 3,
+  '[{"number":1,"meet_date":"2027-01-06","reading":"Pages 1–100"}]'::jsonb) as gclub \gset
+select t.ok((select role from public.club_members where club_id = :'gclub' and user_id = auth.uid()) = 'host', 'a guest can host a club');
+insert into public.comments (meeting_id, body)
+  select id, 'Hi from a guest' from public.meetings where club_id = :'gclub';
+select t.ok((select count(*) from public.comments c join public.meetings m on m.id = c.meeting_id where m.club_id = :'gclub') = 1,
+            'a guest can comment');
+reset role;

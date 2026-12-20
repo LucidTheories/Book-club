@@ -2,7 +2,7 @@
 // The parse* functions are pure so they can be tested with saved sample data.
 
 const OL = "https://openlibrary.org";
-const HEADERS = { "User-Agent": "BookClubApp/1.0", Accept: "application/json" };
+const HEADERS = { "User-Agent": "BookwormBuddies/1.0", Accept: "application/json" };
 
 export type BookSearchResult = {
   workKey: string; // e.g. "OL45804W"

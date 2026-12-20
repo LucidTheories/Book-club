@@ -1,4 +1,4 @@
-# 📚 Book Club
+# 📚 Bookworm Buddies
 
 A cozy, mobile-first website for running shared book clubs.
 

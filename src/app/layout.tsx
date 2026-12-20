@@ -6,7 +6,7 @@ const fredoka = Fredoka({ variable: "--font-fredoka", subsets: ["latin"], weight
 const nunito = Nunito({ variable: "--font-nunito", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Book Club",
+  title: "Bookworm Buddies",
   description: "Read together. Plan your book club, track the reading, and chat about each meeting.",
 };
 

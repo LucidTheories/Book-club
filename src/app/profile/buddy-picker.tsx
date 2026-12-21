@@ -68,7 +68,7 @@ export function BuddyPicker({
                 picked ? "bg-lavender ring-4 ring-plum" : "bg-white shadow-soft"
               } ${i === BUDDY_KINDS.length - 1 ? "col-span-2 mx-auto w-1/2" : ""}`}
             >
-              <BuddyArt kind={k} size={112} animate={picked} />
+              <BuddyArt kind={k} equipped={["rosy_cheeks"]} size={112} animate={picked} />
               <span className="font-heading text-lg font-semibold">{BUDDY_NAMES[k]}</span>
               <span className="text-xs text-ink-soft">{BLURBS[k]}</span>
             </button>

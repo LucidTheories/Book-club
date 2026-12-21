@@ -101,10 +101,11 @@ export function levelFor(books: number): LevelInfo {
 
 // ---------- Cosmetics -------------------------------------------------------
 
-export type Slot = "head" | "face" | "neck" | "hand" | "aura" | "pal" | "back";
+export type Slot = "head" | "face" | "cheeks" | "neck" | "hand" | "aura" | "pal" | "back";
 export const SLOT_LABELS: Record<Slot, string> = {
   head: "Hat",
   face: "Face",
+  cheeks: "Cheeks",
   neck: "Neck",
   hand: "Held item",
   aura: "Glow",
@@ -115,10 +116,11 @@ export const SLOT_LABELS: Record<Slot, string> = {
 export type Cosmetic = { id: string; name: string; slot: Slot; genre: Genre | "any" };
 
 /** Everyone starts with these, so they can be worn from day one. */
-export const STARTER_ITEMS = ["glasses"];
+export const STARTER_ITEMS = ["glasses", "rosy_cheeks"];
 
 export const COSMETICS: Cosmetic[] = [
   { id: "glasses", name: "Reading glasses", slot: "face", genre: "any" },
+  { id: "rosy_cheeks", name: "Rosy cheeks", slot: "cheeks", genre: "any" },
   { id: "scarf", name: "Cozy scarf", slot: "neck", genre: "any" },
   { id: "bow_tie", name: "Bow tie", slot: "neck", genre: "classics" },
   { id: "daisy_chain", name: "Daisy chain", slot: "neck", genre: "romance" },

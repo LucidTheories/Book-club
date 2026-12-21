@@ -2,7 +2,7 @@
 // Draws a buddy in the chibi paper-craft style, wearing its cosmetics.
 import { useId } from "react";
 import { BUDDY_NAMES, cosmetic, type BuddyKind } from "@/lib/buddy";
-import { BODIES, GLASSES, HEAD_ANCHOR, ITEMS, NECK_ANCHOR, SLEEP_BODIES } from "./art";
+import { BODIES, CHEEKS, GLASSES, HEAD_ANCHOR, ITEMS, NECK_ANCHOR, SLEEP_BODIES } from "./art";
 
 const HAND_AT = "translate(168 132)";
 const PAL_AT = "translate(40 54) scale(1.2)";
@@ -33,7 +33,7 @@ export function PaperFilters({ ly, gr }: { ly: string; gr: string }) {
 function bySlot(equipped: string[]) {
   const map = new Map<string, string>();
   for (const itemId of equipped) {
-    const slot = itemId === "glasses" ? "face" : ITEMS[itemId]?.slot;
+    const slot = itemId === "glasses" ? "face" : itemId === "rosy_cheeks" ? "cheeks" : ITEMS[itemId]?.slot;
     if (slot) map.set(slot, itemId);
   }
   return map;
@@ -73,6 +73,7 @@ export function BuddyLayers({
   const neck = item("neck");
   const back = item("back");
   const glasses = slots.has("face") && !asleep;
+  const cheeks = slots.has("cheeks");
   const [hx, hy] = HEAD_ANCHOR[kind];
   const [nx, ny, ns] = NECK_ANCHOR[kind];
 
@@ -84,6 +85,7 @@ export function BuddyLayers({
         <g filter={`url(#${gr})`}>
           {back && <g dangerouslySetInnerHTML={{ __html: fill(back.front) }} />}
           <g dangerouslySetInnerHTML={{ __html: fill(asleep ? SLEEP_BODIES[kind] : BODIES[kind]) }} />
+          {cheeks && <g dangerouslySetInnerHTML={{ __html: fill(CHEEKS[kind]) }} />}
           {glasses && <g dangerouslySetInnerHTML={{ __html: GLASSES[kind] }} />}
           {neck && <g transform={`translate(${nx} ${ny}) scale(${ns})`} dangerouslySetInnerHTML={{ __html: fill(neck.front) }} />}
           {head && <g transform={`translate(${hx} ${hy})`} dangerouslySetInnerHTML={{ __html: fill(head.front) }} />}

@@ -326,6 +326,8 @@ select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-1111111
 set role authenticated;
 select public.set_buddy_equipped('{wizard_hat,glasses}');
 select t.ok((select equipped from public.buddies) = '{wizard_hat,glasses}', 'every buddy can wear the starter glasses');
+select public.set_buddy_equipped('{rosy_cheeks,glasses}');
+select t.ok((select equipped from public.buddies) = '{rosy_cheeks,glasses}', 'every buddy can wear rosy cheeks');
 select t.refused($$select public.set_buddy_equipped('{crown}')$$, 'other things still need unlocking');
 select t.ok(t.changed($$insert into public.room_settings (zip) values ('90210')$$) = 1, 'you can save a ZIP code for your window');
 select t.refused($$update public.room_settings set zip = 'hello'$$, 'ZIP codes must be 5 digits');

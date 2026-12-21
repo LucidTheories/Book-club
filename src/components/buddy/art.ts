@@ -17,7 +17,7 @@ export type ItemArt = { slot: "head" | "hand" | "aura" | "pal"; back?: string; f
 export const ITEMS: Record<string, ItemArt> = {
   "wizard_hat": {
     "slot": "head",
-    "front": "<g transform=\"rotate(-6)\"><ellipse cx=\"0\" cy=\"0\" rx=\"46\" ry=\"10\" fill=\"#5A45C0\" filter=\"url(#__LY__)\"/><path d=\"M-30 -3 C-24 -32 -8 -52 18 -64 C11 -46 20 -22 30 -3 Q0 4 -30 -3Z\" fill=\"#7C66E3\" filter=\"url(#__LY__)\"/><path d=\"M-14 -10 C-10 -26 -2 -40 10 -52\" fill=\"none\" stroke=\"#A191EB\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-29 -8 Q0 -2 29 -8 L27 -17 Q0 -11 -27 -17Z\" fill=\"#F7C948\" filter=\"url(#__LY__)\"/><path d=\"M3 -39.65 Q4.1899999999999995 -33.19 10.649999999999999 -32 Q4.1899999999999995 -30.81 3 -24.35 Q1.81 -30.81 -4.6499999999999995 -32 Q1.81 -33.19 3 -39.65Z\" fill=\"#F7C948\" filter=\"url(#__LY__)\"/><circle cx=\"18\" cy=\"-64\" r=\"5.5\" fill=\"#F7C948\" filter=\"url(#__LY__)\"/></g>"
+    "front": "<ellipse cx=\"0\" cy=\"0\" rx=\"46\" ry=\"10\" fill=\"#5A45C0\" filter=\"url(#__LY__)\"/><path d=\"M-28 -3 C-22 -22 -12 -36 2 -42 L15 -37 C18 -26 22 -14 28 -3 Q0 4 -28 -3Z\" fill=\"#7C66E3\" filter=\"url(#__LY__)\"/><path d=\"M1 -42 C13 -49 28 -45 34 -31 C36 -27 36 -23 35 -20 C31 -27 24 -33 15 -37 Q8 -36 1 -42Z\" fill=\"#8C78E6\" filter=\"url(#__LY__)\"/><path d=\"M2 -41 Q9 -37 15 -37\" fill=\"none\" stroke=\"#5A45C0\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-14 -10 C-11 -22 -5 -31 3 -37\" fill=\"none\" stroke=\"#A191EB\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M-27 -8 Q0 -2 27 -8 L25 -17 Q0 -11 -25 -17Z\" fill=\"#F7C948\" filter=\"url(#__LY__)\"/><path d=\"M1 -33.2 Q2.12 -27.12 8.2 -26 Q2.12 -24.88 1 -18.8 Q-0.11999999999999988 -24.88 -6.2 -26 Q-0.11999999999999988 -27.12 1 -33.2Z\" fill=\"#F7C948\" filter=\"url(#__LY__)\"/><circle cx=\"35\" cy=\"-19\" r=\"5.5\" fill=\"#F7C948\" filter=\"url(#__LY__)\"/>"
   },
   "detective_hat": {
     "slot": "head",
@@ -41,7 +41,7 @@ export const ITEMS: Record<string, ItemArt> = {
   },
   "top_hat": {
     "slot": "head",
-    "front": "<g transform=\"rotate(5)\"><ellipse cx=\"0\" cy=\"0\" rx=\"38\" ry=\"8\" fill=\"#3B3355\" filter=\"url(#__LY__)\"/><path d=\"M-22 -2 L-25 -48 Q0 -53 25 -48 L22 -2Z\" fill=\"#3D3457\" filter=\"url(#__LY__)\"/><path d=\"M-23 -10 L-23.6 -20 Q0 -23 23.6 -20 L23 -10 Q0 -7 -23 -10Z\" fill=\"#7C66E3\" filter=\"url(#__LY__)\"/><path d=\"M-14 -44 L-12 -24\" fill=\"none\" stroke=\"#767088\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>"
+    "front": "<g transform=\"rotate(5)\"><ellipse cx=\"0\" cy=\"0\" rx=\"38\" ry=\"8\" fill=\"#3B3355\" filter=\"url(#__LY__)\"/><path d=\"M-22 -2 L-24 -42 Q0 -46 24 -42 L22 -2Z\" fill=\"#3D3457\" filter=\"url(#__LY__)\"/><path d=\"M-23 -10 L-23.6 -20 Q0 -23 23.6 -20 L23 -10 Q0 -7 -23 -10Z\" fill=\"#7C66E3\" filter=\"url(#__LY__)\"/><path d=\"M-14 -38 L-12 -24\" fill=\"none\" stroke=\"#767088\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g>"
   },
   "bow": {
     "slot": "head",

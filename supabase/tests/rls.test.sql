@@ -237,3 +237,86 @@ insert into public.comments (meeting_id, body)
 select t.ok((select count(*) from public.comments c join public.meetings m on m.id = c.meeting_id where m.club_id = :'gclub') = 1,
             'a guest can comment');
 reset role;
+
+-- ========== Reading buddies and bookcases ==========
+select t.ok(public.buddy_level(0) = 1 and public.buddy_level(1) = 2 and public.buddy_level(2) = 3
+            and public.buddy_level(3) = 3 and public.buddy_level(4) = 4 and public.buddy_level(6) = 5
+            and public.buddy_level(9) = 6 and public.buddy_level(12) = 7 and public.buddy_level(16) = 8
+            and public.buddy_level(19) = 8 and public.buddy_level(20) = 9,
+            'levels: 1 book, 1 book, then 2, 2, 3, 3, then 4 books each');
+
+-- Bea (guest) finishes her one-meeting club: the book goes on her bookcase by itself.
+select set_config('request.jwt.claims', '{"sub":"55555555-5555-5555-5555-555555555555","is_anonymous":true}', false);
+set role authenticated;
+insert into public.progress (meeting_id) select id from public.meetings where club_id = :'gclub';
+select t.ok((select count(*) from public.shelf_books where club_id = :'gclub' and user_id = auth.uid()) = 1,
+            'finishing every reading of a club book puts it on your bookcase');
+select t.ok((select genres from public.shelf_books where club_id = :'gclub') is null, 'club books wait for their genres to be looked up');
+reset role;
+
+-- Hana picks a buddy and reads two books.
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111"}', false);
+set role authenticated;
+select t.ok(t.changed($$insert into public.buddies (kind, name) values ('pup', 'Biscuit')$$) = 1, 'you can pick a buddy');
+select t.refused($$insert into public.buddies (user_id, kind, name) values ('22222222-2222-2222-2222-222222222222', 'owl', 'x')$$,
+                 'you cannot pick a buddy for someone else');
+select t.refused($$update public.buddies set kind = 'dragon'$$, 'only the five buddies exist');
+select t.refused($$update public.buddies set equipped = '{crown}'$$, 'you cannot dress your buddy directly (only with set_buddy_equipped)');
+select t.refused($$select public.claim_buddy_reward(2, 'wizard_hat')$$, 'no reward before reading a book');
+insert into public.shelf_books (title, author, ol_work_key, genres, rating, review)
+  values ('The Hobbit', 'J.R.R. Tolkien', 'OL262758W', '{fantasy,adventure}', 5, 'Cozy and brave.') returning id as hobbit \gset
+insert into public.shelf_books (title, genres) values ('Emma', '{romance,classics}');
+select t.refused($$insert into public.shelf_books (title, ol_work_key) values ('The Hobbit again', 'OL262758W')$$,
+                 'the same book cannot go on your shelf twice');
+select t.refused($$insert into public.shelf_books (title, genres) values ('x', '{cooking}')$$, 'genres must be known ones');
+select t.refused(format($$insert into public.shelf_books (title, club_id) values ('x', %L)$$, :'club_id'),
+                 'you cannot fake a finished club book');
+select t.refused($$insert into public.shelf_books (title, user_id) values ('x', '22222222-2222-2222-2222-222222222222')$$,
+                 'you cannot add books to someone else''s shelf');
+select t.refused($$select public.claim_buddy_reward(3, 'top_hat')$$, 'rewards are picked in order');
+select public.claim_buddy_reward(2, 'wizard_hat');
+select public.claim_buddy_reward(3, 'flower_crown');
+select t.ok((select count(*) from public.buddy_unlocks) = 2, 'two books, two level-ups, two rewards');
+select t.refused($$select public.claim_buddy_reward(4, 'top_hat')$$, 'level 4 needs 4 books');
+select t.refused($$insert into public.buddy_unlocks (user_id, level, cosmetic) values (auth.uid(), 9, 'crown')$$,
+                 'rewards cannot be added directly');
+select public.set_buddy_equipped('{wizard_hat}');
+select t.ok((select equipped from public.buddies) = '{wizard_hat}', 'your buddy wears what you unlocked');
+select t.refused($$select public.set_buddy_equipped('{top_hat}')$$, 'your buddy cannot wear things you have not unlocked');
+insert into public.shelf_notes (book_id, body) values (:'hobbit', 'Secret: I cried at the end.');
+select t.ok((select count(*) from public.shelf_notes) = 1, 'you can write private notes');
+reset role;
+
+-- Milo rejoins Hana's club and peeks at her bookcase.
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222"}', false);
+set role authenticated;
+select public.join_club(:'join_code');
+select t.ok((select name from public.buddies where user_id = '11111111-1111-1111-1111-111111111111') = 'Biscuit', 'clubmates see your buddy');
+select t.ok((select count(*) from public.shelf_books where user_id = '11111111-1111-1111-1111-111111111111') = 2, 'clubmates see your bookcase');
+select t.ok((select review from public.shelf_books where id = :'hobbit') = 'Cozy and brave.', 'clubmates see your reviews');
+select t.ok((select count(*) from public.buddy_unlocks where user_id = '11111111-1111-1111-1111-111111111111') = 2, 'clubmates see your rewards');
+select t.ok((select count(*) from public.shelf_notes) = 0, 'clubmates never see your notes');
+select t.ok(t.changed(format($$update public.shelf_books set review = 'meh' where id = %L$$, :'hobbit')) = 0,
+            'clubmates cannot change your review');
+select t.ok(t.changed(format($$delete from public.shelf_books where id = %L$$, :'hobbit')) = 0, 'clubmates cannot remove your books');
+select t.refused(format($$insert into public.shelf_notes (book_id, body) values (%L, 'boo')$$, :'hobbit'),
+                 'clubmates cannot write notes on your books');
+-- Milo ticked meeting 1 earlier; ticking 2 and 3 finishes Dune.
+insert into public.progress (meeting_id) select id from public.meetings where club_id = :'club_id' and number in (2, 3);
+select t.ok((select ol_work_key from public.shelf_books where user_id = auth.uid() and club_id = :'club_id') = 'OL893415W',
+            'Milo''s finished club book lands on his bookcase');
+delete from public.progress where user_id = auth.uid() and meeting_id = :'m1';
+insert into public.progress (meeting_id) values (:'m1');
+select t.ok((select count(*) from public.shelf_books where user_id = auth.uid()) = 1, 'unticking and ticking again does not add it twice');
+reset role;
+
+-- Sam the stranger sees no buddies or bookcases.
+select set_config('request.jwt.claims', '{"sub":"33333333-3333-3333-3333-333333333333"}', false);
+set role authenticated;
+select t.ok((select count(*) from public.buddies) = 0, 'strangers see no buddies');
+select t.ok((select count(*) from public.shelf_books) = 0, 'strangers see no bookcases');
+select t.ok((select count(*) from public.buddy_unlocks) = 0, 'strangers see no rewards');
+select t.ok((select count(*) from public.shelf_notes) = 0, 'strangers see no notes');
+reset role;
+select t.ok((select count(*) from public.shelf_notes) = 1 and (select review from public.shelf_books where id = :'hobbit') = 'Cozy and brave.',
+            'stored: Hana''s note and review are untouched');

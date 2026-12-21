@@ -1,0 +1,81 @@
+"use client";
+// Draws a buddy in the chibi paper-craft style, wearing its cosmetics.
+import { useId } from "react";
+import { BUDDY_NAMES, cosmetic, type BuddyKind } from "@/lib/buddy";
+import { BODIES, HEAD_ANCHOR, ITEMS } from "./art";
+
+const HAND_AT = "translate(168 132)";
+const PAL_AT = "translate(40 54)";
+
+export function BuddyArt({
+  kind,
+  equipped = [],
+  size = 160,
+  className = "",
+  label,
+  animate = false,
+}: {
+  kind: BuddyKind;
+  equipped?: string[];
+  size?: number | string;
+  className?: string;
+  label?: string;
+  /** Gentle idle bounce (skipped for people who prefer less motion). */
+  animate?: boolean;
+}) {
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const ly = `ly${id}`;
+  const gr = `gr${id}`;
+  const fill = (svg: string) => svg.replaceAll("__LY__", ly);
+
+  // One item per slot, in the order they were put on.
+  const bySlot = new Map<string, string>();
+  for (const itemId of equipped) {
+    const item = ITEMS[itemId];
+    if (item) bySlot.set(item.slot, itemId);
+  }
+  const aura = bySlot.get("aura") ? ITEMS[bySlot.get("aura")!] : null;
+  const head = bySlot.get("head") ? ITEMS[bySlot.get("head")!] : null;
+  const hand = bySlot.get("hand") ? ITEMS[bySlot.get("hand")!] : null;
+  const pal = bySlot.get("pal") ? ITEMS[bySlot.get("pal")!] : null;
+  const [hx, hy] = HEAD_ANCHOR[kind];
+
+  const wearing = [...bySlot.values()].map((i) => cosmetic(i)?.name.toLowerCase()).filter(Boolean);
+  const alt = label ?? `${BUDDY_NAMES[kind]} buddy${wearing.length ? ` with ${wearing.join(", ")}` : ""}`;
+
+  return (
+    <svg viewBox="0 0 200 200" width={size} height={size} role={alt ? "img" : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : true} className={className}>
+      <defs>
+        <filter id={ly} x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow dx="1.3" dy="2.6" stdDeviation="1.3" floodColor="#3B2F55" floodOpacity=".34" />
+        </filter>
+        <filter id={gr} x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="4" result="n" />
+          <feColorMatrix in="n" type="saturate" values="0" result="g" />
+          <feComponentTransfer in="g" result="l">
+            <feFuncR type="linear" slope=".22" intercept=".84" />
+            <feFuncG type="linear" slope=".22" intercept=".84" />
+            <feFuncB type="linear" slope=".22" intercept=".84" />
+          </feComponentTransfer>
+          <feBlend in="SourceGraphic" in2="l" mode="multiply" result="b" />
+          <feComposite in="b" in2="SourceAlpha" operator="in" />
+        </filter>
+      </defs>
+      {aura?.back && <g dangerouslySetInnerHTML={{ __html: fill(aura.back) }} />}
+      <ellipse cx="100" cy="189" rx="46" ry="6" fill="#2D2440" opacity=".10" />
+      <g className={animate ? "buddy-bob" : undefined}>
+        <g filter={`url(#${gr})`}>
+          <g dangerouslySetInnerHTML={{ __html: fill(BODIES[kind]) }} />
+          {head && <g transform={`translate(${hx} ${hy})`} dangerouslySetInnerHTML={{ __html: fill(head.front) }} />}
+          {hand && <g transform={HAND_AT} dangerouslySetInnerHTML={{ __html: fill(hand.front) }} />}
+        </g>
+      </g>
+      {pal && (
+        <g transform={PAL_AT}>
+          <g className={animate ? "buddy-float" : undefined} dangerouslySetInnerHTML={{ __html: fill(pal.front) }} />
+        </g>
+      )}
+      {aura && <g dangerouslySetInnerHTML={{ __html: fill(aura.front) }} />}
+    </svg>
+  );
+}

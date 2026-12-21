@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { Suspense } from "react";
+import { BuddyArt } from "@/components/buddy/buddy-art";
 import { requireUser } from "@/lib/supabase/server";
 import { isCaughtUp, todayLocal } from "@/lib/schedule";
 import { Avatar, BackLink, BookCover, Card, LinkButton, Skeleton } from "@/components/ui";
@@ -73,16 +75,32 @@ async function Club({ params }: { params: Promise<{ id: string }> }) {
             const up = caughtUp.includes(m);
             const read = ticksByUser.get(m.userId)?.size ?? 0;
             return (
-              <li key={m.userId} className="flex min-h-11 items-center gap-3">
-                <Avatar name={m.name} id={m.userId} done={up} />
-                <span className="min-w-0 flex-1 truncate font-bold">
-                  {m.name}
-                  {m.userId === userId && <span className="font-normal text-ink-soft"> (you)</span>}
-                  {m.role === "host" && <span className="ml-2 rounded-full bg-peach px-2 py-0.5 text-xs">Host</span>}
-                </span>
-                <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${up ? "bg-mint text-[#1f5a3d]" : "bg-peach-soft text-ink-soft"}`}>
-                  {up ? "Caught up" : `${read}/${meetings.length} read`}
-                </span>
+              <li key={m.userId}>
+                <Link
+                  href={m.userId === userId ? "/profile" : `/u/${m.userId}`}
+                  className="-mx-2 flex min-h-11 items-center gap-3 rounded-2xl px-2 py-1 hover:bg-lavender-soft"
+                >
+                  {m.buddy ? (
+                    <span className="relative h-11 w-11 shrink-0 rounded-full bg-lavender-soft">
+                      <BuddyArt kind={m.buddy.kind} equipped={m.buddy.equipped} size={44} label={`${m.name}'s buddy`} />
+                      {up && (
+                        <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-plum text-[10px] text-white">
+                          ✓
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <Avatar name={m.name} id={m.userId} done={up} />
+                  )}
+                  <span className="min-w-0 flex-1 truncate font-bold">
+                    {m.name}
+                    {m.userId === userId && <span className="font-normal text-ink-soft"> (you)</span>}
+                    {m.role === "host" && <span className="ml-2 rounded-full bg-peach px-2 py-0.5 text-xs">Host</span>}
+                  </span>
+                  <span className={`rounded-full px-2.5 py-1 text-xs font-bold ${up ? "bg-mint text-[#1f5a3d]" : "bg-peach-soft text-ink-soft"}`}>
+                    {up ? "Caught up" : `${read}/${meetings.length} read`}
+                  </span>
+                </Link>
               </li>
             );
           })}

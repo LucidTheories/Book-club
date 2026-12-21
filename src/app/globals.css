@@ -37,3 +37,31 @@ h1, h2, h3, .font-heading {
   outline: 3px solid var(--color-plum);
   outline-offset: 2px;
 }
+
+/* Buddy idle motion: a soft bob, and a floating little pal. */
+@keyframes buddy-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes buddy-float {
+  0%, 100% { transform: translate(0, 0) rotate(-4deg); }
+  50% { transform: translate(2px, -5px) rotate(4deg); }
+}
+@keyframes buddy-munch {
+  0%, 100% { transform: scale(1, 1); }
+  20% { transform: scale(1.08, 0.9); }
+  40% { transform: scale(0.94, 1.08); }
+  60% { transform: scale(1.05, 0.95); }
+}
+@keyframes float-up {
+  0% { opacity: 0; transform: translate(-50%, 6px); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -48px); }
+}
+.buddy-bob { animation: buddy-bob 2.8s ease-in-out infinite; }
+.buddy-float { animation: buddy-float 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.buddy-munch { animation: buddy-munch 0.9s ease-in-out 2; transform-origin: 50% 90%; }
+.float-up { animation: float-up 1.8s ease-out forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .buddy-bob, .buddy-float, .buddy-munch, .float-up { animation: none; }
+}

@@ -1,5 +1,6 @@
 // Talking to the free Open Library API (https://openlibrary.org/developers/api).
 // The parse* functions are pure so they can be tested with saved sample data.
+import { genresFromSubjects, type Genre } from "./buddy";
 
 const OL = "https://openlibrary.org";
 const HEADERS = { "User-Agent": "BookwormBuddies/1.0", Accept: "application/json" };
@@ -222,4 +223,10 @@ export async function bookByWork(workKey: string): Promise<BookDetails | null> {
     return { ...fallback, title: work.title ?? "Untitled", editionKey: null, pages: null, chapters: [], chapterStartPages: null };
   }
   return editionToDetails(best, fallback);
+}
+
+/** Our genres for a book, from the subjects Open Library lists for it. */
+export async function bookGenres(workKey: string): Promise<Genre[]> {
+  const work = await getJson<{ subjects?: unknown }>(`${OL}/works/${workKey}.json`);
+  return genresFromSubjects(work?.subjects);
 }

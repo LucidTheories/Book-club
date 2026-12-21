@@ -7,6 +7,7 @@ import { spineColor, type BuddyKind } from "@/lib/buddy";
 import { minutesAtOffset, roughSun, skyPhase, sunProgress, type Phase, type WeatherReport } from "@/lib/sky";
 import { BuddyLayers, PaperFilters, buddyLabel } from "./buddy-art";
 import { ROOM, SHELF, WINDOW_GLASS } from "./room-art";
+import { RoomLight } from "./room-light";
 import { Sky } from "./sky";
 
 export type RoomBook = { id: string; title: string; pages: number | null };
@@ -256,6 +257,7 @@ export function Room({
         </svg>
         </g>
       )}
+      {sky && <RoomLight phase={sky.phase} id={uid} />}
     </svg>
   );
 }

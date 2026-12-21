@@ -65,3 +65,70 @@ h1, h2, h3, .font-heading {
 @media (prefers-reduced-motion: reduce) {
   .buddy-bob, .buddy-float, .buddy-munch, .float-up { animation: none; }
 }
+
+/* The sky outside the buddy-room window. */
+@keyframes cloud-drift {
+  from { transform: translateX(18px); }
+  to { transform: translateX(116px); }
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+@keyframes rain-fall {
+  from { transform: translateY(-12px); }
+  to { transform: translateY(14px); }
+}
+@keyframes snow-fall {
+  from { transform: translate(0, -14px); }
+  50% { transform: translate(2px, 6px); }
+  to { transform: translate(-1px, 26px); }
+}
+@keyframes fog-drift {
+  0%, 100% { transform: translateX(-6px); }
+  50% { transform: translateX(8px); }
+}
+@keyframes lightning {
+  0%, 92%, 96%, 100% { opacity: 0; }
+  93%, 95% { opacity: 0.75; }
+}
+@keyframes zzz {
+  0% { opacity: 0; transform: translate(0, 4px); }
+  30% { opacity: 1; }
+  100% { opacity: 0; transform: translate(6px, -10px); }
+}
+@keyframes buddy-hop {
+  0% { transform: translateY(0); }
+  35% { transform: translateY(-18px); }
+  60% { transform: translateY(0); }
+  75% { transform: translateY(-5px); }
+  100% { transform: translateY(0); }
+}
+.cloud-drift { animation: cloud-drift 60s linear infinite; }
+.twinkle { animation: twinkle 2.4s ease-in-out infinite; }
+.twinkle-all > * { animation: twinkle 3s ease-in-out infinite; }
+.twinkle-all > *:nth-child(2n) { animation-delay: -1.2s; }
+.twinkle-all > *:nth-child(3n) { animation-delay: -2.1s; }
+.rain-fall { animation: rain-fall 0.7s linear infinite; }
+.snow-fall { animation: snow-fall 4s linear infinite; }
+.fog-drift { animation: fog-drift 10s ease-in-out infinite; }
+.lightning { opacity: 0; animation: lightning 7s linear infinite; }
+.zzz { animation: zzz 2.6s ease-out infinite; transform-box: fill-box; }
+.buddy-hop { animation: buddy-hop 0.8s ease-out; }
+@keyframes buddy-walk {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  25% { transform: translateY(-7px) rotate(-3deg); }
+  50% { transform: translateY(0) rotate(0); }
+  75% { transform: translateY(-7px) rotate(3deg); }
+}
+.buddy-walk { animation: buddy-walk 0.6s ease-in-out 4; }
+.buddy-wander { transition: transform 2.4s ease-in-out; }
+.room-spot { cursor: pointer; outline: none; }
+.room-spot:hover > .room-hover, .room-spot:focus-visible > .room-hover { opacity: 1; }
+.room-hover { opacity: 0; transition: opacity 0.15s; }
+@media (prefers-reduced-motion: reduce) {
+  .cloud-drift, .twinkle, .twinkle-all > *, .rain-fall, .snow-fall, .fog-drift, .zzz, .buddy-hop, .buddy-walk { animation: none; }
+  .buddy-wander { transition: none; }
+  .cloud-drift { transform: translateX(60px); }
+  .lightning { animation: none; opacity: 0; }
+}

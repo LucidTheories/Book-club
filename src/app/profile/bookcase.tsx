@@ -17,11 +17,13 @@ export function Bookcase({
   notes,
   editable,
   ownerName,
+  heading = true,
 }: {
   books: ShelfBook[];
   notes: Record<string, string>;
   editable: boolean;
   ownerName: string;
+  heading?: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const open = books.find((b) => b.id === openId) ?? null;
@@ -29,7 +31,7 @@ export function Bookcase({
   return (
     <section aria-label={editable ? "Your bookcase" : `${ownerName}'s bookcase`}>
       <div className="mb-2 flex items-baseline justify-between">
-        <h2 className="text-xl font-semibold">{editable ? "My bookcase" : "Bookcase"}</h2>
+        {heading ? <h2 className="text-xl font-semibold">{editable ? "My bookcase" : "Bookcase"}</h2> : <span />}
         <span className="text-sm font-bold text-ink-soft">
           {books.length} {books.length === 1 ? "book" : "books"}
         </span>

@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   GENRE_LABELS,
   SLOT_LABELS,
+  STARTER_ITEMS,
   cosmetic,
   countGenres,
   levelFor,
+  levelTheme,
   rewardOptions,
   takeOff,
   wear,
@@ -14,10 +16,13 @@ import {
 } from "@/lib/buddy";
 import { createClient } from "@/lib/supabase/client";
 import { BuddyArt } from "@/components/buddy/buddy-art";
+import { Room, type NextMeeting } from "@/components/buddy/room";
 import { Button, Card, Notice } from "@/components/ui";
 import { Sheet } from "@/components/sheet";
 import { confettiBurst } from "@/components/confetti";
 import { AddBookSheet } from "./add-book";
+import { Bookcase } from "./bookcase";
+import { WindowSheet, type WeatherState } from "./window-sheet";
 import { BuddyPicker } from "./buddy-picker";
 import type { Buddy, ShelfBook, Unlock } from "./data";
 
@@ -26,12 +31,18 @@ export function BuddyRoom({
   buddy,
   unlocks,
   books,
+  notes,
+  nextMeeting,
+  ownerName,
   editable,
 }: {
   userId: string;
   buddy: Buddy;
   unlocks: Unlock[];
   books: ShelfBook[];
+  notes: Record<string, string>;
+  nextMeeting: NextMeeting;
+  ownerName: string;
   editable: boolean;
 }) {
   const router = useRouter();
@@ -40,7 +51,26 @@ export function BuddyRoom({
   const [switching, setSwitching] = useState(false);
   const [munch, setMunch] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [shelfOpen, setShelfOpen] = useState(false);
+  const [windowOpen, setWindowOpen] = useState(false);
+  const [weather, setWeather] = useState<WeatherState>({ zip: null, report: null });
   const roomRef = useRef<HTMLDivElement>(null);
+
+  // Your own room shows the weather where you live (from your saved ZIP code).
+  async function loadWeather() {
+    try {
+      const res = await fetch("/api/weather", { cache: "no-store" });
+      if (res.ok) setWeather(await res.json());
+    } catch {
+      // No weather: the window still follows the time of day.
+    }
+  }
+  useEffect(() => {
+    if (!editable) return;
+    loadWeather(); // eslint-disable-line react-hooks/set-state-in-effect -- sets state after the fetch
+    const timer = setInterval(loadWeather, 15 * 60_000);
+    return () => clearInterval(timer);
+  }, [editable]);
 
   // Keep in step when the page reloads its data.
   useEffect(() => setEquipped(buddy.equipped), [buddy.equipped]); // eslint-disable-line react-hooks/set-state-in-effect
@@ -70,25 +100,27 @@ export function BuddyRoom({
 
   return (
     <div className="space-y-4">
-      <div
-        ref={roomRef}
-        className="relative overflow-hidden rounded-3xl shadow-soft"
-        style={{ background: "linear-gradient(#EFEAFF 0 68%, #FFE3D3 68% 100%)" }}
-      >
-        {/* A little window and a rug make it feel like a room. */}
-        <div aria-hidden className="absolute left-5 top-5 h-16 w-14 rounded-t-full border-4 border-white bg-[#DDF0FF]" />
-        <div aria-hidden className="absolute bottom-6 left-1/2 h-8 w-56 -translate-x-1/2 rounded-[50%] bg-[#FFCDB8]" />
-        <div className="relative flex flex-col items-center px-4 pb-4 pt-6">
-          <div className={munch ? "buddy-munch" : undefined}>
-            <BuddyArt kind={buddy.kind} equipped={equipped} size={210} animate />
-          </div>
-          {munch && (
-            <p aria-live="polite" className="float-up absolute left-1/2 top-10 rounded-full bg-white px-3 py-1 font-heading text-sm font-semibold text-plum shadow-soft">
-              Yum! +1 book 📖
-            </p>
-          )}
-        </div>
+      <div ref={roomRef} className="relative overflow-hidden rounded-3xl bg-[#EFEAFF] shadow-soft">
+        <Room
+          kind={buddy.kind}
+          equipped={equipped}
+          books={books}
+          report={editable ? weather.report : null}
+          nextMeeting={nextMeeting}
+          munching={!!munch}
+          onBookcase={() => setShelfOpen(true)}
+          onWindow={editable ? () => setWindowOpen(true) : undefined}
+          onCalendar={nextMeeting ? () => router.push(`/clubs/${nextMeeting.clubId}`) : undefined}
+        />
+        {munch && (
+          <p aria-live="polite" className="float-up absolute left-1/2 top-[30%] -translate-x-1/2 rounded-full bg-white px-3 py-1 font-heading text-sm font-semibold text-plum shadow-soft">
+            Yum! +1 book 📖
+          </p>
+        )}
       </div>
+      {editable && (
+        <p className="-mt-2 text-center text-xs font-bold text-ink-soft">Tap the window, the calendar or the bookcase ✨</p>
+      )}
 
       <Card className="space-y-3">
         <div className="flex items-center justify-between gap-3">
@@ -130,6 +162,7 @@ export function BuddyRoom({
       {rewardReady && options.length > 0 && (
         <RewardPicker
           level={nextReward}
+          theme={levelTheme(nextReward)}
           options={options}
           buddy={{ ...buddy, equipped }}
           onPicked={async (c, el) => {
@@ -149,13 +182,13 @@ export function BuddyRoom({
       )}
       {error && <Notice tone="error">{error}</Notice>}
 
-      {unlocks.length > 0 && (
+      {(editable || unlocks.length > 0) && (
         <Card>
           <h2 className="mb-1 text-lg font-semibold">{editable ? "Wardrobe" : "Collection"}</h2>
           {editable && <p className="mb-3 text-sm text-ink-soft">Tap to put things on or take them off.</p>}
           <ul className="flex flex-wrap gap-2">
-            {unlocks.map((u) => {
-              const c = cosmetic(u.cosmetic);
+            {[...STARTER_ITEMS, ...unlocks.map((u) => u.cosmetic)].map((id) => {
+              const c = cosmetic(id);
               if (!c) return null;
               const on = equipped.includes(c.id);
               const chip = `inline-flex min-h-11 items-center gap-1.5 rounded-full py-1 pl-1 pr-3 text-sm font-bold ${
@@ -190,6 +223,12 @@ export function BuddyRoom({
         </Card>
       )}
 
+      {shelfOpen && (
+        <Sheet title={editable ? "My bookcase" : `${ownerName}'s bookcase`} onClose={() => setShelfOpen(false)}>
+          <Bookcase books={books} notes={notes} editable={editable} ownerName={ownerName} heading={false} />
+        </Sheet>
+      )}
+      {windowOpen && <WindowSheet weather={weather} onClose={() => setWindowOpen(false)} onSaved={loadWeather} />}
       {feeding && <AddBookSheet buddyName={buddy.name} onClose={() => setFeeding(false)} onFed={fed} />}
       {switching && (
         <Sheet title="Your buddy" onClose={() => setSwitching(false)}>
@@ -208,11 +247,13 @@ function ItemThumb({ buddyKind, id }: { buddyKind: Buddy["kind"]; id: string }) 
 
 function RewardPicker({
   level,
+  theme,
   options,
   buddy,
   onPicked,
 }: {
   level: number;
+  theme: string;
   options: Cosmetic[];
   buddy: Buddy;
   onPicked: (c: Cosmetic, el: HTMLElement | null) => Promise<void>;
@@ -225,6 +266,7 @@ function RewardPicker({
     <Card className="space-y-3 bg-[#FFF3D6]">
       <div>
         <h2 className="text-xl font-semibold">✨ Level {level}! Pick a reward</h2>
+        <p className="font-heading text-sm font-semibold text-plum">{theme}</p>
         <p className="text-sm text-ink-soft">Choose how {buddy.name} grows. The genres you read change what shows up.</p>
       </div>
       <div role="radiogroup" aria-label="Rewards" className="grid grid-cols-3 gap-2">

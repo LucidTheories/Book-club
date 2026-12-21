@@ -320,3 +320,21 @@ select t.ok((select count(*) from public.shelf_notes) = 0, 'strangers see no not
 reset role;
 select t.ok((select count(*) from public.shelf_notes) = 1 and (select review from public.shelf_books where id = :'hobbit') = 'Cozy and brave.',
             'stored: Hana''s note and review are untouched');
+
+-- ========== The buddy room ==========
+select set_config('request.jwt.claims', '{"sub":"11111111-1111-1111-1111-111111111111"}', false);
+set role authenticated;
+select public.set_buddy_equipped('{wizard_hat,glasses}');
+select t.ok((select equipped from public.buddies) = '{wizard_hat,glasses}', 'every buddy can wear the starter glasses');
+select t.refused($$select public.set_buddy_equipped('{crown}')$$, 'other things still need unlocking');
+select t.ok(t.changed($$insert into public.room_settings (zip) values ('90210')$$) = 1, 'you can save a ZIP code for your window');
+select t.refused($$update public.room_settings set zip = 'hello'$$, 'ZIP codes must be 5 digits');
+select t.refused($$insert into public.room_settings (user_id, zip) values ('22222222-2222-2222-2222-222222222222', '10001')$$,
+                 'you cannot set someone else''s ZIP');
+reset role;
+select set_config('request.jwt.claims', '{"sub":"22222222-2222-2222-2222-222222222222"}', false);
+set role authenticated;
+select t.ok((select count(*) from public.room_settings) = 0, 'clubmates cannot see your ZIP code');
+select t.ok(t.changed($$update public.room_settings set zip = '10001'$$) = 0, 'clubmates cannot change your ZIP code');
+reset role;
+select t.ok((select zip from public.room_settings where user_id = '11111111-1111-1111-1111-111111111111') = '90210', 'stored: ZIP unchanged');

@@ -79,3 +79,22 @@ export async function fillMissingGenres(supabase: Supabase, books: ShelfBook[]):
     }),
   );
 }
+
+/** The soonest club meeting coming up, across all your clubs (for the room's calendar). */
+export async function loadNextMeeting(
+  supabase: Supabase,
+  today: string,
+): Promise<{ clubId: string; clubName: string; date: string } | null> {
+  // The database only shows meetings of clubs you're in.
+  const { data: meeting } = await supabase
+    .from("meetings")
+    .select("club_id, meet_date")
+    .eq("is_done", false)
+    .gte("meet_date", today)
+    .order("meet_date", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (!meeting) return null;
+  const { data: club } = await supabase.from("clubs").select("name").eq("id", meeting.club_id).maybeSingle();
+  return { clubId: meeting.club_id as string, clubName: (club?.name as string | undefined) ?? "Your club", date: meeting.meet_date as string };
+}

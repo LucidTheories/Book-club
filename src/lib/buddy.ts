@@ -101,12 +101,27 @@ export function levelFor(books: number): LevelInfo {
 
 // ---------- Cosmetics -------------------------------------------------------
 
-export type Slot = "head" | "hand" | "aura" | "pal";
-export const SLOT_LABELS: Record<Slot, string> = { head: "Hat", hand: "Held item", aura: "Glow", pal: "Little pal" };
+export type Slot = "head" | "face" | "neck" | "hand" | "aura" | "pal" | "back";
+export const SLOT_LABELS: Record<Slot, string> = {
+  head: "Hat",
+  face: "Face",
+  neck: "Neck",
+  hand: "Held item",
+  aura: "Glow",
+  pal: "Little pal",
+  back: "Back",
+};
 
 export type Cosmetic = { id: string; name: string; slot: Slot; genre: Genre | "any" };
 
+/** Everyone starts with these, so they can be worn from day one. */
+export const STARTER_ITEMS = ["glasses"];
+
 export const COSMETICS: Cosmetic[] = [
+  { id: "glasses", name: "Reading glasses", slot: "face", genre: "any" },
+  { id: "scarf", name: "Cozy scarf", slot: "neck", genre: "any" },
+  { id: "bow_tie", name: "Bow tie", slot: "neck", genre: "classics" },
+  { id: "daisy_chain", name: "Daisy chain", slot: "neck", genre: "romance" },
   { id: "wizard_hat", name: "Wizard hat", slot: "head", genre: "fantasy" },
   { id: "sword", name: "Tiny sword", slot: "hand", genre: "fantasy" },
   { id: "star_glow", name: "Star glow", slot: "aura", genre: "fantasy" },
@@ -130,11 +145,37 @@ export const COSMETICS: Cosmetic[] = [
   { id: "bow", name: "Hair bow", slot: "head", genre: "any" },
   { id: "sparkle_glow", name: "Sparkles", slot: "aura", genre: "any" },
   { id: "bee", name: "Bumblebee pal", slot: "pal", genre: "any" },
+  { id: "dragon", name: "Tiny dragon", slot: "pal", genre: "fantasy" },
+  { id: "ghost", name: "Ghost friend", slot: "pal", genre: "horror" },
+  { id: "crown", name: "Royal crown", slot: "head", genre: "any" },
+  { id: "wings", name: "Fairy wings", slot: "back", genre: "fantasy" },
+  { id: "twinkles", name: "Golden sparkles", slot: "aura", genre: "any" },
 ];
 
 const BY_ID = new Map(COSMETICS.map((c) => [c.id, c]));
 export function cosmetic(id: string): Cosmetic | undefined {
   return BY_ID.get(id);
+}
+
+/**
+ * What each level offers, so your buddy grows from small touches to legendary.
+ * When a level has more than three, the genres you read pick which three show up.
+ * After level 10, anything you don't have yet can show up.
+ */
+export const LEVEL_PLAN: Record<number, { theme: string; items: string[] }> = {
+  2: { theme: "A little touch", items: ["scarf", "bow_tie", "daisy_chain"] },
+  3: { theme: "Something to hold", items: ["quill", "magnifier", "compass", "scroll", "lantern"] },
+  4: { theme: "A first hat", items: ["bow", "flower_crown", "explorer_hat", "antennae", "grad_cap"] },
+  5: { theme: "A little pal", items: ["bee", "butterfly", "bat", "planet"] },
+  6: { theme: "A glow", items: ["sparkle_glow", "heart_glow", "moon_glow", "star_glow"] },
+  7: { theme: "A bigger thing to hold", items: ["sword", "rocket", "lantern", "quill", "magnifier", "compass", "scroll"] },
+  8: { theme: "A fancy hat", items: ["wizard_hat", "top_hat", "detective_hat", "grad_cap", "explorer_hat"] },
+  9: { theme: "A rare pal", items: ["dragon", "ghost", "planet", "bat", "butterfly", "bee"] },
+  10: { theme: "Legendary!", items: ["crown", "wings", "twinkles"] },
+};
+
+export function levelTheme(level: number): string {
+  return LEVEL_PLAN[level]?.theme ?? "Anything you like";
 }
 
 /** A small, repeatable random number generator, so the same level always offers the same three picks. */
@@ -150,34 +191,48 @@ function seeded(seedText: string): () => number {
   };
 }
 
-/**
- * The three rewards offered at a level-up. Genres you read more of are more
- * likely to show up. Never offers something you already have, and offers at
- * most two things from the same genre so there's always a real choice.
- */
-export function rewardOptions(seed: string, level: number, genreCounts: Partial<Record<Genre, number>>, owned: Iterable<string>): Cosmetic[] {
-  const have = new Set(owned);
-  const random = seeded(`${seed}:${level}`);
+/** Pick up to `count` from a list, leaning toward the genres you read, at most two per genre. */
+function pickByGenre(list: Cosmetic[], count: number, random: () => number, genreCounts: Partial<Record<Genre, number>>): Cosmetic[] {
   const total = Object.values(genreCounts).reduce((a, b) => a + (b ?? 0), 0) || 1;
-  const scored = COSMETICS.filter((c) => !have.has(c.id))
-    .map((c) => {
-      const share = c.genre === "any" ? 0.12 : (genreCounts[c.genre] ?? 0) / total;
-      return { c, score: share * 2 + random() };
-    })
+  const scored = list
+    .map((c) => ({ c, score: (c.genre === "any" ? 0.12 : (genreCounts[c.genre] ?? 0) / total) * 2 + random() }))
     .sort((a, b) => b.score - a.score);
-
   const picks: Cosmetic[] = [];
   const perGenre = new Map<string, number>();
   for (const { c } of scored) {
+    if (picks.length === count) break;
     if ((perGenre.get(c.genre) ?? 0) >= 2) continue;
     picks.push(c);
     perGenre.set(c.genre, (perGenre.get(c.genre) ?? 0) + 1);
-    if (picks.length === 3) return picks;
   }
-  // Not enough variety left: fill from whatever remains.
   for (const { c } of scored) {
-    if (picks.length === 3) break;
+    if (picks.length === count) break;
     if (!picks.includes(c)) picks.push(c);
+  }
+  return picks;
+}
+
+/**
+ * The three rewards offered at a level-up. Levels 2-10 follow LEVEL_PLAN; if
+ * you already have some of a level's items, the gap is filled with other
+ * things for the same body spot, then anything. Never offers what you have.
+ */
+export function rewardOptions(seed: string, level: number, genreCounts: Partial<Record<Genre, number>>, owned: Iterable<string>): Cosmetic[] {
+  const have = new Set([...owned, ...STARTER_ITEMS]);
+  const random = seeded(`${seed}:${level}`);
+  const unowned = COSMETICS.filter((c) => !have.has(c.id));
+  const plan = LEVEL_PLAN[level];
+  if (!plan) return pickByGenre(unowned, 3, random, genreCounts);
+
+  const planned = plan.items.map((id) => cosmetic(id)!).filter((c) => !have.has(c.id));
+  const picks = pickByGenre(planned, 3, random, genreCounts);
+  if (picks.length < 3) {
+    const slots = new Set(plan.items.map((id) => cosmetic(id)!.slot));
+    const sameSpot = unowned.filter((c) => slots.has(c.slot) && !picks.includes(c));
+    picks.push(...pickByGenre(sameSpot, 3 - picks.length, random, genreCounts));
+  }
+  if (picks.length < 3) {
+    picks.push(...pickByGenre(unowned.filter((c) => !picks.includes(c)), 3 - picks.length, random, genreCounts));
   }
   return picks;
 }

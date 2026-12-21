@@ -1,4 +1,4 @@
-// Peek at a clubmate's buddy and bookcase. The database only shows this to
+// Peek at a clubmate's buddy room and bookcase (tap the bookcase in the room). The database only shows this to
 // people who share a club with them, and never shows their private notes.
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
@@ -41,7 +41,16 @@ async function Reader({ params }: { params: PageProps<"/u/[id]">["params"] }) {
       <div className="space-y-2">
         <p className="text-sm font-bold text-ink-soft">{shelf.name}&apos;s buddy</p>
         {shelf.buddy ? (
-          <BuddyRoom userId={id} buddy={shelf.buddy} unlocks={shelf.unlocks} books={shelf.books} editable={false} />
+          <BuddyRoom
+            userId={id}
+            buddy={shelf.buddy}
+            unlocks={shelf.unlocks}
+            books={shelf.books}
+            notes={{}}
+            nextMeeting={null}
+            ownerName={shelf.name}
+            editable={false}
+          />
         ) : (
           <Card className="bg-lavender-soft text-center">
             <div aria-hidden className="text-4xl">
@@ -51,7 +60,7 @@ async function Reader({ params }: { params: PageProps<"/u/[id]">["params"] }) {
           </Card>
         )}
       </div>
-      <Bookcase books={shelf.books} notes={{}} editable={false} ownerName={shelf.name} />
+      {!shelf.buddy && <Bookcase books={shelf.books} notes={{}} editable={false} ownerName={shelf.name} />}
     </div>
   );
 }

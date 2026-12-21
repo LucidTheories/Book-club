@@ -35,33 +35,45 @@ describe("genresFromSubjects", () => {
 });
 
 describe("rewardOptions", () => {
+  it("follows the level plan: small touches first, legendary at level 10", () => {
+    expect(rewardOptions("u", 2, {}, []).map((c) => c.id).sort()).toEqual(["bow_tie", "daisy_chain", "scarf"]);
+    expect(rewardOptions("u", 5, {}, []).every((c) => c.slot === "pal")).toBe(true);
+    expect(rewardOptions("u", 6, {}, []).every((c) => c.slot === "aura")).toBe(true);
+    expect(rewardOptions("u", 10, {}, []).map((c) => c.id).sort()).toEqual(["crown", "twinkles", "wings"]);
+  });
+
   it("offers three things you don't have yet, the same ones each time", () => {
-    const a = rewardOptions("user-1", 2, { fantasy: 3 }, ["sword"]);
-    const b = rewardOptions("user-1", 2, { fantasy: 3 }, ["sword"]);
+    const a = rewardOptions("user-1", 3, { mystery: 3 }, ["quill"]);
+    const b = rewardOptions("user-1", 3, { mystery: 3 }, ["quill"]);
     expect(a).toHaveLength(3);
     expect(a.map((c) => c.id)).toEqual(b.map((c) => c.id));
-    expect(a.map((c) => c.id)).not.toContain("sword");
-    expect(new Set(a.map((c) => c.id)).size).toBe(3);
+    expect(a.map((c) => c.id)).not.toContain("quill");
+    expect(a.every((c) => c.slot === "hand")).toBe(true);
   });
 
-  it("leans toward the genres you read", () => {
-    let fantasyPicks = 0;
-    for (let level = 2; level < 42; level++) {
-      fantasyPicks += rewardOptions("reader", level, { fantasy: 10 }, []).filter((c) => c.genre === "fantasy").length;
+  it("leans toward the genres you read when a level has more than three", () => {
+    let mysteryPicks = 0;
+    for (let i = 0; i < 40; i++) {
+      mysteryPicks += rewardOptions(`reader-${i}`, 3, { mystery: 10 }, []).some((c) => c.id === "magnifier") ? 1 : 0;
     }
-    expect(fantasyPicks).toBeGreaterThan(50); // out of 120 picks, with fantasy only 3 of 23 items
+    expect(mysteryPicks).toBeGreaterThan(30);
   });
 
-  it("never offers more than two from one genre while others are left", () => {
+  it("fills gaps with other things for the same spot", () => {
+    const picks = rewardOptions("x", 2, {}, ["scarf", "bow_tie"]);
+    expect(picks).toHaveLength(3); // daisy chain, then two other things so there's still a choice
+    expect(picks[0].id).toBe("daisy_chain");
+    const hats = rewardOptions("x", 8, {}, ["wizard_hat", "top_hat", "detective_hat", "grad_cap"]);
+    expect(hats).toHaveLength(3);
+    expect(hats.map((c) => c.slot)).toContain("head");
+  });
+
+  it("never offers glasses (everyone has them) and offers anything after level 10", () => {
     for (let level = 2; level < 30; level++) {
-      const picks = rewardOptions("x", level, { fantasy: 100 }, []);
-      expect(picks.filter((c) => c.genre === "fantasy").length).toBeLessThanOrEqual(2);
+      expect(rewardOptions("x", level, {}, []).map((c) => c.id)).not.toContain("glasses");
     }
-  });
-
-  it("offers what's left near the end, and nothing once you have it all", () => {
     const all = COSMETICS.map((c) => c.id);
-    expect(rewardOptions("x", 30, {}, all.slice(1))).toHaveLength(1);
+    expect(rewardOptions("x", 30, {}, all.filter((id) => id !== "bee"))).toHaveLength(1);
     expect(rewardOptions("x", 31, {}, all)).toEqual([]);
   });
 });

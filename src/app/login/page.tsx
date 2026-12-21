@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { LoginForm } from "./login-form";
 
@@ -14,6 +15,12 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       <Suspense>
         <LoginForm searchParams={searchParams} />
       </Suspense>
+      <p className="mt-6 text-center text-sm text-ink-soft">
+        New here?{" "}
+        <Link href="/help" className="font-bold text-plum underline">
+          See how it works
+        </Link>
+      </p>
     </div>
   );
 }

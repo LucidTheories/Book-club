@@ -46,13 +46,18 @@ async function MyClubs() {
           <p className="text-sm text-ink-soft">Welcome back,</p>
           <NameEditor initialName={profile?.display_name ?? "Reader"} />
         </div>
-        {isGuest ? (
-          <GuestSignOut />
-        ) : (
-          <form action="/auth/signout" method="post">
-            <button className="min-h-11 rounded-full px-3 text-sm font-bold text-ink-soft hover:bg-lavender-soft">Sign out</button>
-          </form>
-        )}
+        <div className="flex shrink-0 items-center">
+          <Link href="/help" className="flex min-h-11 items-center rounded-full px-3 text-sm font-bold text-ink-soft hover:bg-lavender-soft">
+            Help
+          </Link>
+          {isGuest ? (
+            <GuestSignOut />
+          ) : (
+            <form action="/auth/signout" method="post">
+              <button className="min-h-11 rounded-full px-3 text-sm font-bold text-ink-soft hover:bg-lavender-soft">Sign out</button>
+            </form>
+          )}
+        </div>
       </header>
 
       {isGuest && <SaveGuestCard />}

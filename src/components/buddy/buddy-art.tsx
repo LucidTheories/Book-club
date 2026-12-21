@@ -29,6 +29,8 @@ export function PaperFilters({ ly, gr }: { ly: string; gr: string }) {
   );
 }
 
+const CHEEK_MARK = "<!--cheeks-->";
+
 /** Which item is worn in each spot (the last one put on wins). */
 function bySlot(equipped: string[]) {
   const map = new Map<string, string>();
@@ -84,8 +86,8 @@ export function BuddyLayers({
       <g className={animate ? "buddy-bob" : undefined}>
         <g filter={`url(#${gr})`}>
           {back && <g dangerouslySetInnerHTML={{ __html: fill(back.front) }} />}
-          <g dangerouslySetInnerHTML={{ __html: fill(asleep ? SLEEP_BODIES[kind] : BODIES[kind]) }} />
-          {cheeks && <g dangerouslySetInnerHTML={{ __html: fill(CHEEKS[kind]) }} />}
+          {/* The cheeks go in at a marked spot in the body, so whiskers and eye rings stay on top. */}
+          <g dangerouslySetInnerHTML={{ __html: fill((asleep ? SLEEP_BODIES[kind] : BODIES[kind]).replace(CHEEK_MARK, cheeks ? CHEEKS[kind] : "")) }} />
           {glasses && <g dangerouslySetInnerHTML={{ __html: GLASSES[kind] }} />}
           {neck && <g transform={`translate(${nx} ${ny}) scale(${ns})`} dangerouslySetInnerHTML={{ __html: fill(neck.front) }} />}
           {head && <g transform={`translate(${hx} ${hy})`} dangerouslySetInnerHTML={{ __html: fill(head.front) }} />}

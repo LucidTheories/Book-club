@@ -27,9 +27,13 @@ const BULBS = Array.from({ length: 12 }, (_, i) => {
 });
 
 /** Drawn on top of the room's back wall and furniture (under the buddy and the bed front). */
-export function RoomLight({ phase, id, focus }: { phase: Phase; id: string; focus: { x: number; y: number } }) {
+/** How brightly the lamp is on (0 = off) at this time of day. */
+export function lampLevel(phase: Phase): number {
+  return MOODS[phase].lamp;
+}
+
+export function RoomLight({ phase, id }: { phase: Phase; id: string }) {
   const m = MOODS[phase];
-  const at = { transform: `translate(${focus.x}px, ${focus.y}px)`, transition: "transform 2.4s ease-in-out" };
   return (
     <g aria-hidden pointerEvents="none">
       <defs>
@@ -42,20 +46,7 @@ export function RoomLight({ phase, id, focus }: { phase: Phase; id: string; focu
         <mask id={`rl-dark${id}`} maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="300">
           <rect width="400" height="300" fill={`url(#rl-lampHole${id})`} />
           <path d={WINDOW_GLASS} fill="#000" />
-          {/* a softer patch around your buddy, so it still stands out in the dark */}
-          <g style={at}>
-            <ellipse cx="0" cy="0" rx="78" ry="92" fill={`url(#rl-spot${id})`} />
-          </g>
         </mask>
-        <radialGradient id={`rl-spot${id}`}>
-          <stop offset="0" stopColor="#000" stopOpacity="0.6" />
-          <stop offset="0.55" stopColor="#000" stopOpacity="0.35" />
-          <stop offset="1" stopColor="#000" stopOpacity="0" />
-        </radialGradient>
-        <radialGradient id={`rl-pool${id}`}>
-          <stop offset="0" stopColor="#FFE3A0" stopOpacity="0.32" />
-          <stop offset="1" stopColor="#FFE3A0" stopOpacity="0" />
-        </radialGradient>
         <radialGradient id={`rl-glow${id}`} cx={LAMP.x} cy={LAMP.y + 6} r="170" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#FFE08A" stopOpacity="0.8" />
           <stop offset="0.3" stopColor="#FFC970" stopOpacity="0.38" />
@@ -93,13 +84,6 @@ export function RoomLight({ phase, id, focus }: { phase: Phase; id: string; focu
         opacity={m.dark}
         style={{ ...fade, mixBlendMode: "multiply" }}
       />
-
-      {/* A faint warm pool of light around your buddy */}
-      <g opacity={m.lamp} style={fade}>
-        <g style={at}>
-          <ellipse cx="0" cy="20" rx="90" ry="70" fill={`url(#rl-pool${id})`} />
-        </g>
-      </g>
 
       {/* Warm lamplight in the corner */}
       <g opacity={m.lamp} style={fade}>

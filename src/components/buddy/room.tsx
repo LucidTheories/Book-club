@@ -8,7 +8,7 @@ import { minutesAtOffset, roughSun, skyPhase, sunProgress, type Phase, type Weat
 import { BuddyLayers, PaperFilters, buddyLabel } from "./buddy-art";
 import { ROOM, SHELF, WINDOW_GLASS } from "./room-art";
 import { Fireflies } from "./fireflies";
-import { RoomLight } from "./room-light";
+import { RoomLight, lampLevel } from "./room-light";
 import { Sky } from "./sky";
 
 export type RoomBook = { id: string; title: string; pages: number | null };
@@ -162,12 +162,57 @@ export function Room({
   const placed = spines(books);
   const label = buddyLabel(kind, equipped);
 
+  const sleepingBuddy = (
+    <svg x="4" y="152" width="120" height="120" viewBox="0 0 200 200" overflow="visible">
+      <g transform="rotate(-8 100 150)">
+        <BuddyLayers kind={kind} equipped={equipped} ly={ly} gr={gr} asleep shadow={false} />
+      </g>
+    </svg>
+  );
+
+  // Drawn twice at dusk and night: once in the room, once more as just its lamp-lit edge.
+  const awakeBuddy = (rimOnly: boolean) => (
+    <g className="buddy-wander" style={{ transform: `translate(${SPOTS[spot][0]}px, ${SPOTS[spot][1]}px)` }}>
+      <svg
+        x="114"
+        y="112"
+        width="172"
+        height="172"
+        viewBox="0 0 200 200"
+        overflow="visible"
+        role={rimOnly ? undefined : "img"}
+        aria-label={rimOnly ? undefined : label}
+      >
+        <g className={munching ? "buddy-munch" : hop ? "buddy-hop" : walking ? "buddy-walk" : undefined} style={{ transformOrigin: "100px 190px" }}>
+          <BuddyLayers kind={kind} equipped={equipped} ly={ly} gr={gr} animate shadow={!rimOnly} />
+        </g>
+      </svg>
+    </g>
+  );
+
   return (
     <svg viewBox="0 0 400 300" className="block h-auto w-full" role="group" aria-label="Your buddy's room">
       <defs>
         <PaperFilters ly={ly} gr={gr} />
         <clipPath id={`win${uid}`}>
           <path d={WINDOW_GLASS} />
+        </clipPath>
+        {/* Rim light: a thin warm edge on the side facing the lamp (top right). */}
+        <filter id={`rim${uid}`} x="-10%" y="-10%" width="120%" height="120%">
+          {/* only the solid shape counts (not the soft paper shadows around it) */}
+          <feComponentTransfer in="SourceAlpha" result="solid">
+            <feFuncA type="discrete" tableValues="0 0 0 1" />
+          </feComponentTransfer>
+          <feOffset in="solid" dx="-2.6" dy="2" result="moved" />
+          <feComposite in="solid" in2="moved" operator="out" result="edge" />
+          <feGaussianBlur in="edge" stdDeviation="0.6" result="soft" />
+          <feComposite in="soft" in2="solid" operator="in" result="inside" />
+          <feFlood floodColor="#FFD98A" floodOpacity="0.9" />
+          <feComposite in2="inside" operator="in" />
+        </filter>
+        {/* Everything above the front of the pet bed */}
+        <clipPath id={`abovebed${uid}`}>
+          <path d="M0 0 L140 0 L140 249 L122 249 Q64 290 6 249 L0 249Z" />
         </clipPath>
       </defs>
 
@@ -231,11 +276,7 @@ export function Room({
       {asleep ? (
         <g {...pressable(wake)} aria-label={`${label}, fast asleep. Tap to wake up`}>
           <rect x="6" y="150" width="128" height="122" fill="transparent" />
-          <svg x="4" y="152" width="120" height="120" viewBox="0 0 200 200" overflow="visible">
-            <g transform="rotate(-8 100 150)">
-              <BuddyLayers kind={kind} equipped={equipped} ly={ly} gr={gr} asleep shadow={false} />
-            </g>
-          </svg>
+          {sleepingBuddy}
           <g fill="#8B78E6" fontFamily="var(--font-fredoka), sans-serif" fontWeight="600">
             <text x="104" y="176" fontSize="15" className="zzz">z</text>
             <text x="114" y="162" fontSize="11" className="zzz" style={{ animationDelay: "0.8s" }}>z</text>
@@ -246,24 +287,14 @@ export function Room({
 
       <g filter={`url(#${gr})`} pointerEvents="none" dangerouslySetInnerHTML={{ __html: fill(ROOM.bedFront) }} />
 
-      {!asleep && (
-        <g
-          className="buddy-wander"
-          style={{ transform: `translate(${SPOTS[spot][0]}px, ${SPOTS[spot][1]}px)` }}
-        >
-        <svg x="114" y="112" width="172" height="172" viewBox="0 0 200 200" overflow="visible" role="img" aria-label={label}>
-          <g className={munching ? "buddy-munch" : hop ? "buddy-hop" : walking ? "buddy-walk" : undefined} style={{ transformOrigin: "100px 190px" }}>
-            <BuddyLayers kind={kind} equipped={equipped} ly={ly} gr={gr} animate />
-          </g>
-        </svg>
-        </g>
-      )}
+      {!asleep && awakeBuddy(false)}
       {sky && (
-        <RoomLight
-          phase={sky.phase}
-          id={uid}
-          focus={asleep ? { x: 64, y: 222 } : { x: 200 + SPOTS[spot][0], y: 205 + SPOTS[spot][1] }}
-        />
+        <RoomLight phase={sky.phase} id={uid} />
+      )}
+      {sky && lampLevel(sky.phase) > 0 && (
+        <g aria-hidden pointerEvents="none" opacity={lampLevel(sky.phase)} filter={`url(#rim${uid})`} style={{ transition: "opacity 3s ease" }}>
+          {asleep ? <g clipPath={`url(#abovebed${uid})`}>{sleepingBuddy}</g> : awakeBuddy(true)}
+        </g>
       )}
       <Fireflies on={sky?.phase === "night" || sky?.phase === "dusk"} id={uid} />
     </svg>

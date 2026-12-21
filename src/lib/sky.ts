@@ -120,3 +120,35 @@ export function parseZip(json: Zippopotam): { place: string; lat: number; lon: n
   const place = [p["place name"], p["state abbreviation"]].filter(Boolean).join(", ");
   return { place: place || "Your town", lat, lon };
 }
+
+const smooth = (from: number, to: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * How the light inside the room changes through the evening (and back at dawn), 0 to 1:
+ *   lamp      : fades up through sunset and dusk, fully on at night; fades out at dawn
+ *   windowRim : soft light from the window on your buddy while the sky is glowing
+ *   lampRim   : the lamp's light on your buddy, taking over as it gets fully dark
+ */
+export function roomLight(minutes: number, sunrise: number, sunset: number): { lamp: number; windowRim: number; lampRim: number } {
+  const m = ((minutes % 1440) + 1440) % 1440;
+  const midday = (sunrise + sunset) / 2;
+  if (m >= midday || m < sunrise - 120) {
+    // the evening (and the night before midnight wraps around)
+    const t = m >= midday ? m - sunset : m + 1440 - sunset;
+    return {
+      lamp: smooth(-50, 45, t),
+      windowRim: Math.min(smooth(-50, -15, t), 1 - smooth(15, 60, t)),
+      lampRim: smooth(10, 55, t),
+    };
+  }
+  // the morning
+  const t = m - sunrise;
+  return {
+    lamp: 1 - smooth(-45, 30, t),
+    windowRim: Math.min(smooth(-50, -10, t), 1 - smooth(30, 70, t)),
+    lampRim: 1 - smooth(-50, -5, t),
+  };
+}

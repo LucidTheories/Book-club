@@ -27,13 +27,9 @@ const BULBS = Array.from({ length: 12 }, (_, i) => {
 });
 
 /** Drawn on top of the room's back wall and furniture (under the buddy and the bed front). */
-/** How brightly the lamp is on (0 = off) at this time of day. */
-export function lampLevel(phase: Phase): number {
-  return MOODS[phase].lamp;
-}
-
-export function RoomLight({ phase, id }: { phase: Phase; id: string }) {
-  const m = MOODS[phase];
+/** `lamp` (0 = off, 1 = fully on) fades up smoothly through the evening. */
+export function RoomLight({ phase, lamp, id }: { phase: Phase; lamp: number; id: string }) {
+  const m = { ...MOODS[phase], lamp, fairy: lamp };
   return (
     <g aria-hidden pointerEvents="none">
       <defs>

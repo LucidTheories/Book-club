@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isUsZip, minutesAtOffset, minutesOf, parseForecast, parseZip, roughSun, skyPhase, sunProgress, weatherFromCode } from "./sky";
+import { isUsZip, minutesAtOffset, minutesOf, parseForecast, parseZip, roughSun, skyPhase, sunProgress, weatherFromCode, roomLight } from "./sky";
 
 const H = (h: number, m = 0) => h * 60 + m;
 
@@ -76,5 +76,32 @@ describe("parsing", () => {
       sunrise: H(6, 55),
       sunset: H(16, 48),
     });
+  });
+});
+
+describe("roomLight", () => {
+  const rise = 7 * 60, set = 17 * 60;
+  it("lamp is off in the day and fully on at night", () => {
+    expect(roomLight(12 * 60, rise, set)).toEqual({ lamp: 0, windowRim: 0, lampRim: 0 });
+    expect(roomLight(23 * 60, rise, set)).toEqual({ lamp: 1, windowRim: 0, lampRim: 1 });
+    expect(roomLight(2 * 60, rise, set)).toEqual({ lamp: 1, windowRim: 0, lampRim: 1 });
+  });
+  it("lamp fades up gradually through the sunset", () => {
+    const a = roomLight(set - 30, rise, set).lamp;
+    const b = roomLight(set, rise, set).lamp;
+    const c = roomLight(set + 30, rise, set).lamp;
+    expect(0 < a && a < b && b < c && c < 1).toBe(true);
+  });
+  it("window light on the buddy at sunset hands over to the lamp at night", () => {
+    expect(roomLight(set, rise, set).windowRim).toBe(1);
+    expect(roomLight(set, rise, set).lampRim).toBe(0);
+    const later = roomLight(set + 40, rise, set);
+    expect(later.windowRim).toBeLessThan(0.5);
+    expect(later.lampRim).toBeGreaterThan(0.5);
+  });
+  it("runs backwards at dawn", () => {
+    expect(roomLight(rise, rise, set).lamp).toBeLessThan(1);
+    expect(roomLight(rise, rise, set).windowRim).toBe(1);
+    expect(roomLight(rise + 90, rise, set)).toEqual({ lamp: 0, windowRim: 0, lampRim: 0 });
   });
 });

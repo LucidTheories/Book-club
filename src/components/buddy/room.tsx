@@ -4,11 +4,11 @@
 // bed where your buddy sometimes naps. Tap the window, calendar or bookcase.
 import { useEffect, useId, useState } from "react";
 import { spineColor, type BuddyKind } from "@/lib/buddy";
-import { minutesAtOffset, roughSun, skyPhase, sunProgress, type Phase, type WeatherReport } from "@/lib/sky";
+import { minutesAtOffset, roomLight, roughSun, skyPhase, sunProgress, type Phase, type WeatherReport } from "@/lib/sky";
 import { BuddyLayers, PaperFilters, buddyLabel } from "./buddy-art";
 import { ROOM, SHELF, WINDOW_GLASS } from "./room-art";
 import { Fireflies } from "./fireflies";
-import { RoomLight, lampLevel } from "./room-light";
+import { RoomLight } from "./room-light";
 import { Sky } from "./sky";
 
 export type RoomBook = { id: string; title: string; pages: number | null };
@@ -120,7 +120,12 @@ export function Room({
       ({ sunrise, sunset } = roughSun(now.getMonth()));
     }
     const phase: Phase = skyPhase(minutes, sunrise, sunset);
-    return { phase, progress: sunProgress(minutes, sunrise, sunset), weather: report?.weather ?? "clear" };
+    return {
+      phase,
+      progress: sunProgress(minutes, sunrise, sunset),
+      weather: report?.weather ?? "clear",
+      light: roomLight(minutes, sunrise, sunset),
+    };
   })();
 
   useEffect(() => {
@@ -210,6 +215,18 @@ export function Room({
           <feFlood floodColor="#FFD98A" floodOpacity="0.9" />
           <feComposite in2="inside" operator="in" />
         </filter>
+        {/* Window rim light: soft rosy light on the side facing the window (top left). */}
+        <filter id={`rimw${uid}`} x="-10%" y="-10%" width="120%" height="120%">
+          <feComponentTransfer in="SourceAlpha" result="solid">
+            <feFuncA type="discrete" tableValues="0 0 0 1" />
+          </feComponentTransfer>
+          <feOffset in="solid" dx="3" dy="2.2" result="moved" />
+          <feComposite in="solid" in2="moved" operator="out" result="edge" />
+          <feGaussianBlur in="edge" stdDeviation="0.7" result="soft" />
+          <feComposite in="soft" in2="solid" operator="in" result="inside" />
+          <feFlood floodColor="#FFE4EC" floodOpacity="1" />
+          <feComposite in2="inside" operator="in" />
+        </filter>
         {/* Everything above the front of the pet bed */}
         <clipPath id={`abovebed${uid}`}>
           <path d="M0 0 L140 0 L140 249 L122 249 Q64 290 6 249 L0 249Z" />
@@ -289,13 +306,21 @@ export function Room({
 
       {!asleep && awakeBuddy(false)}
       {sky && (
-        <RoomLight phase={sky.phase} id={uid} />
+        <RoomLight phase={sky.phase} lamp={sky.light.lamp} id={uid} />
       )}
-      {sky && lampLevel(sky.phase) > 0 && (
-        <g aria-hidden pointerEvents="none" opacity={lampLevel(sky.phase)} filter={`url(#rim${uid})`} style={{ transition: "opacity 3s ease" }}>
-          {asleep ? <g clipPath={`url(#abovebed${uid})`}>{sleepingBuddy}</g> : awakeBuddy(true)}
-        </g>
-      )}
+      {sky &&
+        (
+          [
+            ["rimw", sky.light.windowRim],
+            ["rim", sky.light.lampRim],
+          ] as const
+        ).map(([f, level]) =>
+          level > 0.01 ? (
+            <g key={f} aria-hidden pointerEvents="none" opacity={level} filter={`url(#${f}${uid})`}>
+              {asleep ? <g clipPath={`url(#abovebed${uid})`}>{sleepingBuddy}</g> : awakeBuddy(true)}
+            </g>
+          ) : null,
+        )}
       <Fireflies on={sky?.phase === "night" || sky?.phase === "dusk"} id={uid} />
     </svg>
   );

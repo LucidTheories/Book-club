@@ -122,6 +122,11 @@ h1, h2, h3, .font-heading {
   75% { transform: translateY(-7px) rotate(3deg); }
 }
 .buddy-walk { animation: buddy-walk 0.6s ease-in-out 4; }
+@keyframes firefly-blink {
+  0%, 100% { opacity: 0.25; }
+  45%, 60% { opacity: 1; }
+}
+.firefly-blink { animation: firefly-blink 1.8s ease-in-out infinite; }
 .buddy-wander { transition: transform 2.4s ease-in-out; }
 .room-spot { cursor: pointer; outline: none; }
 .room-spot:hover > .room-hover, .room-spot:focus-visible > .room-hover { opacity: 1; }

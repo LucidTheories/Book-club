@@ -7,6 +7,7 @@ import { spineColor, type BuddyKind } from "@/lib/buddy";
 import { minutesAtOffset, roughSun, skyPhase, sunProgress, type Phase, type WeatherReport } from "@/lib/sky";
 import { BuddyLayers, PaperFilters, buddyLabel } from "./buddy-art";
 import { ROOM, SHELF, WINDOW_GLASS } from "./room-art";
+import { Fireflies } from "./fireflies";
 import { RoomLight } from "./room-light";
 import { Sky } from "./sky";
 
@@ -257,7 +258,14 @@ export function Room({
         </svg>
         </g>
       )}
-      {sky && <RoomLight phase={sky.phase} id={uid} />}
+      {sky && (
+        <RoomLight
+          phase={sky.phase}
+          id={uid}
+          focus={asleep ? { x: 64, y: 222 } : { x: 200 + SPOTS[spot][0], y: 205 + SPOTS[spot][1] }}
+        />
+      )}
+      <Fireflies on={sky?.phase === "night" || sky?.phase === "dusk"} id={uid} />
     </svg>
   );
 }
